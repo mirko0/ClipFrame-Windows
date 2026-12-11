@@ -190,7 +190,7 @@ mod tests {
         };
         assert_eq!(run(&cleanup, later), 1);
         assert!(!files[4].exists() && files[3].exists() && files[0].exists());
-        assert!(read_ledger(&ledger).is_empty(), "pruned");
+        assert_eq!(read_ledger(&ledger), Vec::<PathBuf>::new(), "pruned");
 
         // Saving into the default folder: its images go, other files stay.
         let cleanup = Cleanup {

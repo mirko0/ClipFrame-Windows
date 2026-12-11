@@ -213,7 +213,7 @@ mod tests {
             assert!(builtin(tool).len() >= 3, "{tool:?}");
             assert!(builtin(tool).iter().all(|p| p.tool == tool));
         }
-        assert!(builtin(Tool::Crop).is_empty());
+        assert_eq!(builtin(Tool::Crop), Vec::new());
     }
 
     #[test]

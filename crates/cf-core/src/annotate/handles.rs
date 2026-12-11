@@ -166,7 +166,7 @@ mod tests {
     #[test]
     fn shapes_without_handles_are_left_alone() {
         let step = Shape::Step { at: v(1.0, 1.0) };
-        assert!(handles(&step).is_empty());
+        assert_eq!(handles(&step), Vec::new());
         assert_eq!(drag(&step, 0, v(9.0, 9.0), false), step);
     }
 

@@ -177,7 +177,7 @@ mod tests {
             },
             style: Style::default(),
         };
-        assert!(shadow_passes(&item).is_empty());
+        assert_eq!(shadow_passes(&item), Vec::new());
         item.style.shadow = true;
         let passes = shadow_passes(&item);
         assert_eq!(passes.len(), 2);
@@ -190,8 +190,9 @@ mod tests {
             a: Vec2::new(0.0, 0.0),
             b: Vec2::new(10.0, 10.0),
         };
-        assert!(
-            shadow_passes(&item).is_empty(),
+        assert_eq!(
+            shadow_passes(&item),
+            Vec::new(),
             "image effects cast no shadow"
         );
     }

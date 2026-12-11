@@ -304,7 +304,7 @@ mod tests {
             .unwrap();
         assert!(c.hotkeys.replace_snipping_tool);
         assert_eq!(SETTINGS[HOME].title, "Home");
-        assert!(SETTINGS[HOME].rows.is_empty());
+        assert_eq!(SETTINGS[HOME].rows.len(), 0);
     }
 
     #[test]

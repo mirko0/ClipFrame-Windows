@@ -151,6 +151,7 @@ impl CaptureController {
         };
         match outcome {
             Outcome::Continue => {}
+            Outcome::LoupeToggled(on) => crate::settings::remember_magnifier(on),
             Outcome::Cancel => self.close_overlay(event_loop, None, delivery),
             Outcome::Capture(region) => self.close_overlay(event_loop, Some(region), delivery),
         }
@@ -233,6 +234,7 @@ impl CaptureController {
         let options = OverlayOptions {
             mode: config.capture.default_mode,
             confirm_with_enter: config.capture.confirm_with_enter,
+            show_loupe: config.capture.show_magnifier,
         };
         let waker = self.waker.clone();
         self.overlay = Some(Overlay::open(event_loop, gpu, desktop, options, waker)?);

@@ -104,6 +104,7 @@ impl Helper {
 
     fn start(&mut self, event_loop: &ActiveEventLoop) {
         settings::clean_up(&self.config, &self.paths);
+        settings::use_config_file(&self.paths.config_file);
         if self.config.notifications.toast {
             register_notifications(&self.paths);
         }

@@ -47,8 +47,8 @@ pub struct Scene {
     pub pointer_color: Option<[u8; 4]>,
     pub hint: String,
     pub mode: CaptureMode,
-    /// The mode bar (hidden while dragging).
-    pub show_bar: bool,
+    /// The mode bar, with the magnifier switch's state; `None` while dragging (hidden).
+    pub bar: Option<bool>,
 }
 
 pub fn paint(canvas: &Canvas<'_>, target: &Target<'_>, scene: &Scene) {
@@ -69,9 +69,15 @@ pub fn paint(canvas: &Canvas<'_>, target: &Target<'_>, scene: &Scene) {
         if scene.show_loupe {
             paint_loupe(canvas, target, cursor, scene.pointer_color);
         }
-        if scene.show_bar {
+        if let Some(loupe_on) = scene.bar {
             let local = to_local(target.monitor, cursor);
-            super::modebar::paint(canvas, target.scale, scene.mode, Some(local), &scene.hint);
+            let look = super::modebar::BarLook {
+                mode: scene.mode,
+                loupe_on,
+                pointer: Some(local),
+                note: &scene.hint,
+            };
+            super::modebar::paint(canvas, target.scale, &look);
         }
     }
 }

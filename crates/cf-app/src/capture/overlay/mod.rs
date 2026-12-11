@@ -40,6 +40,8 @@ pub enum Outcome {
     Continue,
     Capture(Rect),
     Cancel,
+    /// The magnifier was switched on or off (worth remembering for next time).
+    LoupeToggled(bool),
 }
 
 /// Overlay behaviour options.
@@ -47,6 +49,8 @@ pub enum Outcome {
 pub struct OverlayOptions {
     pub mode: CaptureMode,
     pub confirm_with_enter: bool,
+    /// Show the magnifier while selecting.
+    pub show_loupe: bool,
 }
 
 pub struct Overlay {
@@ -62,6 +66,8 @@ pub struct Overlay {
     targets: Targets,
     /// What a click would pick (snapping modes), shown while nothing is selected.
     candidate: Option<Rect>,
+    /// The overlay window that has focus (the one under the pointer).
+    focused: Option<usize>,
 }
 
 impl Overlay {
@@ -94,6 +100,7 @@ impl Overlay {
             last_click: None,
             targets: Targets::new(snapshot, waker),
             candidate: None,
+            focused: None,
         };
         overlay.follow_monitor_under_pointer();
         overlay.update_candidate();
@@ -138,17 +145,35 @@ impl Overlay {
         Outcome::Continue
     }
 
-    fn show(&self) {
+    fn show(&mut self) {
         for w in &self.windows {
             w.window.set_visible(true);
         }
-        let focus = self.window_at(self.pointer).or(self.windows.first());
-        if let Some(w) = focus {
+        let index = self
+            .pointer
+            .and_then(|p| self.windows.iter().position(|w| w.monitor.contains(p)))
+            .unwrap_or(0);
+        if let Some(w) = self.windows.get(index) {
             let focused = cf_platform::focus::bring_to_front(&w.window);
             tracing::debug!(focused, "overlay focus requested");
-            if !focused {
+            if focused {
+                self.focused = Some(index);
+            } else {
                 tracing::warn!("overlay could not take keyboard focus (Windows foreground lock)");
             }
+        }
+    }
+
+    /// Gives focus to the overlay window under the pointer. Windows shows the focused
+    /// full-screen window directly and composes the others, a frame or two later; without
+    /// this the monitor the pointer moved to lagged behind it. Not while dragging (the
+    /// window that started the drag holds the mouse).
+    fn focus_window_under_pointer(&mut self, index: usize) {
+        if self.focused == Some(index) || self.selection.is_dragging() || self.focused.is_none() {
+            return;
+        }
+        if cf_platform::focus::bring_to_front(&self.windows[index].window) {
+            self.focused = Some(index);
         }
     }
 
@@ -173,13 +198,13 @@ impl Overlay {
             selection: self.shown_rect(),
             show_handles: adjusting,
             pointer: self.pointer,
-            show_loupe: free && dragging_new,
+            show_loupe: free && dragging_new && self.options.show_loupe,
             pointer_color: self
                 .pointer
                 .and_then(|p| self.frames.iter().find_map(|f| f.pixel_at(p))),
             hint: hints::hint(mode, adjusting, self.selection.is_dragging()),
             mode,
-            show_bar: !self.selection.is_dragging(),
+            bar: (!self.selection.is_dragging()).then_some(self.options.show_loupe),
         }
     }
 

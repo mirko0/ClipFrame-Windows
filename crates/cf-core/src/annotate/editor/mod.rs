@@ -1,9 +1,12 @@
 //! How pointer and keyboard input change the document: the active tool, each tool's style,
 //! the selection, and gestures in progress.
 
+mod arrange;
 mod crop;
 mod grow;
 mod text;
+
+pub use self::arrange::MAX_RECENT_COLORS;
 
 use self::grow::extend;
 pub use self::text::TextDraft;
@@ -12,7 +15,8 @@ use super::hit;
 use super::shape::{Annotation, Rgba, Shape, Style, Vec2};
 
 /// The active editor tool.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Tool {
     /// Select, move, restyle and delete annotations.
     Select,
@@ -108,6 +112,13 @@ enum Gesture {
         before: Annotation,
         current: Annotation,
     },
+    /// Dragging one of a shape's handles (line ends, box corners and edges).
+    Reshaping {
+        index: usize,
+        handle: usize,
+        before: Annotation,
+        current: Annotation,
+    },
     /// Dragging the corner handle of the text being typed (it stays being typed).
     ResizingDraft {
         grab: Vec2,
@@ -138,6 +149,12 @@ pub struct EditorState {
     gesture: Option<Gesture>,
     selected: Option<usize>,
     draft: Option<TextDraft>,
+    /// Shift is held: lines snap to 45° and boxes stay square.
+    constrain: bool,
+    /// Colours used lately, newest first.
+    recent: Vec<Rgba>,
+    /// A style control is being dragged: restyles of the selection merge into one step.
+    style_drag: bool,
 }
 
 impl Default for EditorState {
@@ -152,6 +169,9 @@ impl Default for EditorState {
             gesture: None,
             selected: None,
             draft: None,
+            constrain: false,
+            recent: Vec::new(),
+            style_drag: false,
         }
     }
 }
@@ -235,6 +255,8 @@ impl EditorState {
     /// Changes the style: of the selection (Select tool, an undoable edit, also remembered
     /// for its tool), or of the active tool (and the text being typed).
     pub fn set_style(&mut self, style: Style) {
+        let style = style.clamped();
+        self.remember_color(style.color);
         if self.tool == Tool::Select {
             self.restyle_selection(style);
             return;
@@ -242,25 +264,6 @@ impl EditorState {
         self.styles[self.tool.index()] = style;
         if let Some(draft) = &mut self.draft {
             draft.set_style(style);
-        }
-    }
-
-    fn restyle_selection(&mut self, style: Style) {
-        let Some(index) = self.selected else { return };
-        let Some(before) = self.doc.items().get(index).cloned() else {
-            return;
-        };
-        self.styles[Tool::for_shape(&before.shape).index()] = style;
-        if before.style != style {
-            let after = Annotation {
-                style,
-                ..before.clone()
-            };
-            self.doc.apply(Edit::Replace {
-                index,
-                before,
-                after,
-            });
         }
     }
 
@@ -290,9 +293,17 @@ impl EditorState {
 
     /// Pointer moved to `p` (with the button held or not).
     pub fn pointer_move(&mut self, p: Vec2) {
-        let canvas = self.canvas;
+        let (canvas, constrain) = (self.canvas, self.constrain);
         match &mut self.gesture {
-            Some(Gesture::Drawing(shape)) => extend(shape, p, canvas),
+            Some(Gesture::Drawing(shape)) => extend(shape, p, canvas, constrain),
+            Some(Gesture::Reshaping {
+                handle,
+                before,
+                current,
+                ..
+            }) => {
+                current.shape = super::handles::drag(&before.shape, *handle, p, constrain);
+            }
             Some(Gesture::Cropping { to, .. }) => *to = p,
             Some(Gesture::Moving {
                 grab,
@@ -338,6 +349,12 @@ impl EditorState {
                     ..
                 }
                 | Gesture::Resizing {
+                    index,
+                    before,
+                    current,
+                    ..
+                }
+                | Gesture::Reshaping {
                     index,
                     before,
                     current,
@@ -409,13 +426,13 @@ impl EditorState {
                 typing: false,
             }),
             Gesture::Cropping { .. } | Gesture::ResizingDraft { .. } => None,
-            Gesture::Moving { index, current, .. } | Gesture::Resizing { index, current, .. } => {
-                Some(Preview {
-                    replaces: Some(*index),
-                    item: current.clone(),
-                    typing: false,
-                })
-            }
+            Gesture::Moving { index, current, .. }
+            | Gesture::Resizing { index, current, .. }
+            | Gesture::Reshaping { index, current, .. } => Some(Preview {
+                replaces: Some(*index),
+                item: current.clone(),
+                typing: false,
+            }),
         }
     }
 

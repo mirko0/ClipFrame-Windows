@@ -1,3 +1,6 @@
 /target
 *.json.tmp
 /installer/Releases/
+
+# Look exploration (fonts and directions), kept local
+/design/

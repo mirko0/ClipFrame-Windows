@@ -50,7 +50,7 @@ pub fn tool(canvas: &Canvas<'_>, tool: Tool, (cx, cy): (f32, f32), half: f32, li
                 color: Rgba::new(0xE6, 0xE6, 0xE6, 0xFF),
                 width: line.width,
                 dash: Dash::Solid,
-                filled: false,
+                ..Style::default()
             };
             let shape = sample(tool, at);
             render::annotation(canvas, &Annotation { shape, style }, 1);

@@ -1,5 +1,6 @@
 //! The mode bar at the bottom centre of the overlay: one button per capture mode, each with
-//! a keycap showing its shortcut. Clicking a button does what its key does.
+//! a keycap showing its shortcut, then the magnifier toggle. Clicking a button does what its
+//! key does.
 //!
 //! Layout uses fixed sizes (no text measuring), so hit-testing works without a canvas.
 //! Coordinates are the window's physical pixels; `s` is the monitor's UI scale.
@@ -9,29 +10,73 @@ use cf_render::{Canvas, Color, RectF, Stroke};
 
 use super::keys::Command;
 
-const BUTTON_W: f32 = 108.0;
 const BUTTON_H: f32 = 34.0;
 const GAP: f32 = 4.0;
 const PAD: f32 = 6.0;
 const BOTTOM: f32 = 28.0;
 const KEYCAP: f32 = 20.0;
+/// Extra space before the toggles that follow the modes.
+const GROUP_GAP: f32 = 14.0;
 
-/// The buttons, left to right: keycap letter, label, and what a click does.
-pub const ITEMS: [(&str, &str, Command); 7] = [
-    ("F", "Free", Command::SetMode(CaptureMode::FreeSelect)),
-    ("R", "Rectangle", Command::SetMode(CaptureMode::Rectangle)),
-    ("W", "Window", Command::SetMode(CaptureMode::Window)),
-    ("E", "Element", Command::SetMode(CaptureMode::Element)),
-    ("C", "Page", Command::SetMode(CaptureMode::BrowserContent)),
-    ("M", "Monitor", Command::SetMode(CaptureMode::Monitor)),
-    ("A", "All screens", Command::CaptureAll),
+/// The buttons, left to right: keycap letter, label, what a click does, and width at 100 %.
+pub const ITEMS: [(&str, &str, Command, f32); 8] = [
+    ("F", "Free", Command::SetMode(CaptureMode::FreeSelect), 84.0),
+    (
+        "R",
+        "Rectangle",
+        Command::SetMode(CaptureMode::Rectangle),
+        114.0,
+    ),
+    ("W", "Window", Command::SetMode(CaptureMode::Window), 104.0),
+    (
+        "E",
+        "Element",
+        Command::SetMode(CaptureMode::Element),
+        106.0,
+    ),
+    (
+        "C",
+        "Page",
+        Command::SetMode(CaptureMode::BrowserContent),
+        88.0,
+    ),
+    (
+        "M",
+        "Monitor",
+        Command::SetMode(CaptureMode::Monitor),
+        108.0,
+    ),
+    ("A", "All screens", Command::CaptureAll, 122.0),
+    ("Z", "Magnifier", Command::ToggleLoupe, 120.0),
 ];
+
+/// Whether a gap separates item `index` from the one before it.
+fn starts_group(index: usize) -> bool {
+    matches!(ITEMS.get(index), Some((.., Command::ToggleLoupe, _)))
+}
+
+/// What the bar shows.
+pub struct BarLook<'a> {
+    pub mode: CaptureMode,
+    pub loupe_on: bool,
+    /// The pointer in window pixels.
+    pub pointer: Option<(f32, f32)>,
+    /// What to do now, shown above the bar.
+    pub note: &'a str,
+}
 
 /// The bar's panel and its buttons on a `screen`-sized window.
 pub fn layout(screen: (f32, f32), s: f32) -> (RectF, Vec<RectF>) {
-    #[allow(clippy::cast_precision_loss)] // seven buttons
-    let count = ITEMS.len() as f32;
-    let width = (PAD * 2.0 + BUTTON_W * count + GAP * (count - 1.0)) * s;
+    let mut x = PAD;
+    let mut lefts = Vec::with_capacity(ITEMS.len());
+    for (index, (.., width)) in ITEMS.iter().enumerate() {
+        if index > 0 {
+            x += GAP + if starts_group(index) { GROUP_GAP } else { 0.0 };
+        }
+        lefts.push(x);
+        x += width;
+    }
+    let width = (x + PAD) * s;
     let height = (PAD * 2.0 + BUTTON_H) * s;
     let panel = RectF::new(
         ((screen.0 - width) / 2.0).round(),
@@ -39,16 +84,11 @@ pub fn layout(screen: (f32, f32), s: f32) -> (RectF, Vec<RectF>) {
         width.round(),
         height.round(),
     );
-    let buttons = (0..ITEMS.len())
-        .map(|i| {
-            #[allow(clippy::cast_precision_loss)]
-            let offset = (BUTTON_W + GAP) * i as f32;
-            RectF::new(
-                panel.x + (PAD + offset) * s,
-                panel.y + PAD * s,
-                BUTTON_W * s,
-                BUTTON_H * s,
-            )
+    let buttons = ITEMS
+        .iter()
+        .zip(lefts)
+        .map(|((.., w), left)| {
+            RectF::new(panel.x + left * s, panel.y + PAD * s, w * s, BUTTON_H * s)
         })
         .collect();
     (panel, buttons)
@@ -87,19 +127,15 @@ pub fn hit(screen: (f32, f32), s: f32, p: (f32, f32)) -> Option<usize> {
 }
 
 /// Draws the bar; `note` (what to do now) goes in a pill above it.
-pub fn paint(
-    canvas: &Canvas<'_>,
-    s: f32,
-    mode: CaptureMode,
-    pointer: Option<(f32, f32)>,
-    note: &str,
-) {
+pub fn paint(canvas: &Canvas<'_>, s: f32, look: &BarLook<'_>) {
     let screen = canvas.size();
     let (panel, buttons) = layout(screen, s);
     canvas.fill_rounded(panel, 9.0 * s, panel_bg());
-    let hover = pointer.and_then(|p| hit(screen, s, p));
-    for (index, ((letter, label, command), rect)) in ITEMS.iter().zip(&buttons).enumerate() {
-        let active = *command == Command::SetMode(mode);
+    let hover = look.pointer.and_then(|p| hit(screen, s, p));
+    let note = look.note;
+    for (index, ((letter, label, command, _), rect)) in ITEMS.iter().zip(&buttons).enumerate() {
+        let active = *command == Command::SetMode(look.mode)
+            || (*command == Command::ToggleLoupe && look.loupe_on);
         if active || hover == Some(index) {
             let fill = if active { active_bg() } else { hover_bg() };
             canvas.fill_rounded(*rect, 6.0 * s, fill);
@@ -209,8 +245,14 @@ mod tests {
             Some(Spot::Button(0))
         );
         assert_eq!(spot(screen, 1.0, (10.0, 10.0)), None);
-        // Fits a 1280-pixel-wide screen at 150 %.
-        assert!(layout((1280.0, 720.0), 1.5).0.w <= 1280.0);
+        // Fits a 1920-pixel-wide screen at 150 % and a 1366-pixel one at 100 %.
+        assert!(layout((1920.0, 1080.0), 1.5).0.w <= 1920.0);
+        assert!(layout((1366.0, 768.0), 1.0).0.w <= 1366.0);
+        let magnifier = buttons[ITEMS.len() - 1];
+        assert!(
+            magnifier.x - buttons[ITEMS.len() - 2].right() > GAP,
+            "set apart"
+        );
     }
 
     #[test]
@@ -223,7 +265,11 @@ mod tests {
             CaptureMode::BrowserContent,
             CaptureMode::Monitor,
         ] {
-            assert!(ITEMS.iter().any(|(.., c)| *c == Command::SetMode(mode)));
+            assert!(
+                ITEMS
+                    .iter()
+                    .any(|(_, _, c, _)| *c == Command::SetMode(mode))
+            );
         }
     }
 }

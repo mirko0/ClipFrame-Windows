@@ -25,8 +25,14 @@ pub const OPACITIES: [u8; 3] = [255, 160, 80];
 pub enum Command {
     Tool(Tool),
     Color(Rgba),
-    /// Opens or closes the colour menu (toolbar only).
+    /// Opens or closes the colour part of the style panel.
     ColorMenu,
+    /// Opens or closes the style part of the style panel.
+    StyleMenu,
+    /// Copies the selected shape (Ctrl+D).
+    Duplicate,
+    /// Moves the selected shape above the others.
+    BringToFront,
     /// Thinner (`-1`) or thicker (`+1`).
     WidthStep(i8),
     /// Next thickness, wrapping around (toolbar button).
@@ -141,6 +147,7 @@ fn ctrl_command(key: &Key, shift: bool) -> Option<Command> {
         ("r", true) => Some(Command::HideSensitive),
         ("s", _) => Some(Command::Save),
         ("p", false) => Some(Command::Pin),
+        ("d", false) => Some(Command::Duplicate),
         _ => None,
     }
 }

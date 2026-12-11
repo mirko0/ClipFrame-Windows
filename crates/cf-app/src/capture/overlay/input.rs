@@ -21,6 +21,7 @@ impl Overlay {
             monitor.y + position.y.floor() as i32,
         );
         self.pointer = Some(p);
+        self.focus_window_under_pointer(index);
         if self.selection.is_dragging() {
             self.selection.pointer_move(p, self.drag_modifiers());
         }
@@ -145,6 +146,11 @@ impl Overlay {
             Command::Grow(dw, dh) => self.edit(|s| s.grow(dw, dh)),
             Command::SetMode(mode) => self.set_mode(mode),
             Command::CopyColor => self.copy_color(),
+            Command::ToggleLoupe => {
+                self.options.show_loupe = !self.options.show_loupe;
+                self.invalidate(self.bounds);
+                Outcome::LoupeToggled(self.options.show_loupe)
+            }
             Command::Reposition(held) => {
                 self.reposition = held;
                 Outcome::Continue

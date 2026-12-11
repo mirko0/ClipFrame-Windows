@@ -1,15 +1,21 @@
 //! The annotation editor: one window per edited capture, in the helper process (it draws
 //! with the helper's GPU device).
 
+mod chrome;
+mod chromeview;
 mod command;
 mod export;
+mod frame;
 mod icons;
+mod marks;
 mod onimage;
+mod panel;
+mod panelview;
 mod popover;
+mod presetbar;
 mod render;
 mod set;
 mod smart;
-mod swatches;
 mod textframe;
 mod toolbar;
 mod window;
@@ -22,7 +28,7 @@ use cf_core::annotate::{Area, EditorState, Tool, Vec2};
 use cf_core::geometry::Rect;
 use cf_core::image::Image;
 use cf_core::naming::{Naming, Source};
-use cf_render::{Canvas, Color, Gpu, GpuImage, RectF, WindowSurface};
+use cf_render::{Gpu, GpuImage, RectF, WindowSurface};
 use winit::event::{ElementState, MouseButton, WindowEvent};
 use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::ModifiersState;
@@ -64,6 +70,10 @@ pub struct EditorOptions {
     pub spotlight_dim: f32,
     /// How saved files are named.
     pub naming: Naming,
+    /// Style presets the user saved.
+    pub presets: Vec<cf_core::annotate::presets::Preset>,
+    /// Colours used lately, newest first.
+    pub recent_colors: Vec<cf_core::annotate::Rgba>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,8 +103,8 @@ pub struct Editor {
     pinned: Option<Pinned>,
     /// Text selection and popover on the image.
     pick: onimage::Pick,
-    /// The colour menu is open.
-    colors_open: bool,
+    /// Presets row, floating bar, style panel, handles and eyedropper.
+    chrome: chrome::Chrome,
     /// Frame of the framed text, from the last paint (image pixels).
     text_frame: std::cell::Cell<Option<RectF>>,
 }
@@ -132,7 +142,9 @@ impl Editor {
             WindowSurface::new(gpu, &window, (size.width, size.height), UI_TEXT_PX * scale)?;
         let base = GpuImage::upload(gpu, image)?;
         #[allow(clippy::cast_precision_loss)] // image sizes
-        let state = EditorState::with_canvas(image.width() as f32, image.height() as f32);
+        let mut state = EditorState::with_canvas(image.width() as f32, image.height() as f32);
+        state.set_recent_colors(&options.recent_colors);
+        let chrome = chrome::Chrome::new(options.presets.clone());
         let editor = Self {
             surface,
             base,
@@ -150,7 +162,7 @@ impl Editor {
             region: capture.region,
             pinned: None,
             pick: onimage::Pick::default(),
-            colors_open: false,
+            chrome,
             text_frame: std::cell::Cell::new(None),
         };
         editor.window.set_visible(true);
@@ -188,6 +200,7 @@ impl Editor {
     /// Finishes before closing: commits typed text and flushes a pending clipboard update.
     pub fn close(&mut self, gpu: &Gpu) {
         self.state.commit_text();
+        crate::settings::remember_recent_colors(self.state.recent_colors());
         let changed = self.state.document().revision() != self.exported_revision;
         if self.options.update_clipboard && changed {
             self.export(gpu, true, None);
@@ -244,12 +257,17 @@ impl Editor {
 
     fn on_pointer_move(&mut self, p: (f32, f32)) {
         self.input.pointer = p;
-        let in_toolbar = p.1 < self.toolbar_height() || self.over_colors(p);
-        self.input.hover = if in_toolbar && !self.input.drawing && !self.over_colors(p) {
+        self.state
+            .set_constrain(crate::modifiers::held().shift_key());
+        let in_toolbar = self.over_chrome(p);
+        self.input.hover = if in_toolbar && !self.input.drawing {
             toolbar::hit(&self.buttons(), p)
         } else {
             None
         };
+        if self.chrome_drag(p) {
+            return;
+        }
         if self.input.drawing {
             self.state.pointer_move(self.to_image(p));
         }
@@ -259,14 +277,21 @@ impl Editor {
     }
 
     fn on_button(&mut self, gpu: &Gpu, state: ElementState, button: MouseButton) -> EditorOutcome {
+        let p = self.input.pointer;
+        if button == MouseButton::Right && state == ElementState::Pressed {
+            _ = self.chrome_right_press(p);
+        }
         if button != MouseButton::Left {
             return EditorOutcome::Continue;
         }
-        let p = self.input.pointer;
+        self.state
+            .set_constrain(crate::modifiers::held().shift_key());
         match state {
             ElementState::Pressed => {
-                if let Some(outcome) = self.colors_press(p) {
-                    return outcome;
+                match self.chrome_press(p) {
+                    Some(chrome::Press::Run(command)) => return self.run(gpu, command),
+                    Some(chrome::Press::Used) => return EditorOutcome::Continue,
+                    None => {}
                 }
                 if self.popover_press(p) {
                     return EditorOutcome::Continue;
@@ -283,6 +308,7 @@ impl Editor {
                     self.state.pointer_down(self.to_image(p), 1.0 / zoom);
                 }
             }
+            ElementState::Released if self.chrome_has_slider() => self.chrome_release(),
             ElementState::Released if self.input.drawing => {
                 self.input.drawing = false;
                 self.state.pointer_up(self.to_image(p));
@@ -315,9 +341,12 @@ impl Editor {
             return EditorOutcome::Continue;
         }
         match command {
-            Command::ColorMenu => self.colors_open = !self.colors_open,
+            Command::ColorMenu => self.toggle_panel(panel::Section::Colour, false),
+            Command::StyleMenu => self.toggle_panel(panel::Section::Style, false),
+            Command::Duplicate => self.state.duplicate_selected(),
+            Command::BringToFront => self.state.bring_to_front(),
             Command::Tool(tool) => {
-                self.colors_open = false;
+                self.close_chrome();
                 self.clear_pick();
                 self.state.set_tool(tool);
             }
@@ -337,7 +366,7 @@ impl Editor {
             Command::Pin if self.pin(gpu) => return EditorOutcome::Close,
             Command::CopyText => self.want_text(Want::CopyText),
             Command::HideSensitive => self.want_text(Want::Redact),
-            Command::Escape if self.colors_open => self.colors_open = false,
+            Command::Escape if self.close_chrome() => {}
             Command::Escape if self.clear_pick() => {}
             Command::Escape if !self.state.escape() => return EditorOutcome::Close,
             _ => {}
@@ -349,51 +378,6 @@ impl Editor {
         let result = self.surface.draw(gpu, |canvas| self.paint(canvas));
         if let Err(err) = result {
             tracing::warn!("editor frame failed: {err:#}");
-        }
-    }
-
-    fn paint(&self, canvas: &Canvas<'_>) {
-        canvas.clear(Color::rgba8(0x1B, 0x1B, 0x20, 0xFF));
-        let view = self.view();
-        let image = rect_of(self.whole());
-        canvas.set_transform(view.zoom, view.offset);
-        canvas.push_clip(rect_of(self.shown()));
-        canvas.draw_image(&self.base, image, None, view.zoom < 1.0);
-        let preview = self.state.preview();
-        render::document(
-            canvas,
-            &self.backdrop(),
-            self.state.document(),
-            preview.as_ref(),
-        );
-        if let Some(crop) = self.state.crop_preview().filter(|_| self.cropping()) {
-            render::crop_overlay(canvas, image, crop, view.zoom);
-        }
-        let selected = self
-            .state
-            .selected()
-            .and_then(|i| self.state.document().items().get(i));
-        let framed = self.paint_text_frame(canvas, view.zoom);
-        if let Some(item) = selected.filter(|_| !framed) {
-            render::selection_frame(canvas, item, view.zoom);
-        }
-        self.paint_pick(canvas, view.zoom);
-        canvas.pop_clip();
-        canvas.reset_transform();
-        let look = toolbar::Look {
-            state: &self.state,
-            hover: self.input.hover,
-            scale: self.scale(),
-            status: self.status.as_ref().map(|(text, _)| text.as_str()),
-            colors_open: self.colors_open,
-        };
-        let layout = self.layout();
-        toolbar::paint(canvas, &layout, &look);
-        self.paint_popover(canvas);
-        self.paint_colors(canvas, &layout.buttons);
-        let hovered = self.input.hover.and_then(|i| layout.buttons.get(i));
-        if let Some(button) = hovered.filter(|_| !self.colors_open) {
-            toolbar::paint_tooltip(canvas, button, self.scale());
         }
     }
 
@@ -469,8 +453,9 @@ impl Editor {
         (w as f32, h as f32)
     }
 
+    /// The toolbar and the presets row.
     fn toolbar_height(&self) -> f32 {
-        toolbar::height(&self.buttons(), self.scale())
+        self.chrome_height()
     }
 
     fn scale(&self) -> f32 {

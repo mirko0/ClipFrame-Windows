@@ -76,6 +76,8 @@ pub struct Document {
     redo: Vec<Edit>,
     /// Bumped on every change, so callers can tell when to re-export.
     revision: u64,
+    /// The latest undo step may absorb further [`Self::apply_merged`] replaces.
+    open_step: bool,
 }
 
 impl Document {
@@ -101,8 +103,36 @@ impl Document {
 
     /// Applies `edit` and records it for undo (clearing the redo history).
     pub fn apply(&mut self, edit: Edit) {
+        self.open_step = false;
         if self.perform(edit.clone()) {
             self.undo.push(edit);
+            self.redo.clear();
+        }
+    }
+
+    /// Ends merging: the next [`Self::apply_merged`] starts a new undo step.
+    pub const fn seal(&mut self) {
+        self.open_step = false;
+    }
+
+    /// Applies `edit`, folding it into the latest undo step when both replace the same item
+    /// (so a whole slider drag is one undo step).
+    pub fn apply_merged(&mut self, edit: Edit) {
+        let Edit::Replace { index, after, .. } = &edit else {
+            return self.apply(edit);
+        };
+        let same_item =
+            matches!(self.undo.last(), Some(Edit::Replace { index: last, .. }) if last == index);
+        if !(same_item && self.open_step) {
+            self.apply(edit);
+            self.open_step = true;
+            return;
+        }
+        let after = after.clone();
+        if self.perform(edit)
+            && let Some(Edit::Replace { after: latest, .. }) = self.undo.last_mut()
+        {
+            *latest = after;
             self.redo.clear();
         }
     }
@@ -287,5 +317,49 @@ mod tests {
         insert(&mut doc, step(1.0));
         doc.undo();
         assert_eq!(doc.revision(), 2);
+    }
+
+    #[test]
+    fn merged_replaces_make_one_undo_step_until_sealed() {
+        let mut doc = Document::new();
+        let item = |w: f32| Annotation {
+            shape: Shape::Step {
+                at: Vec2::default(),
+            },
+            style: Style {
+                width: w,
+                ..Style::default()
+            },
+        };
+        doc.apply(Edit::Insert {
+            index: 0,
+            item: item(1.0),
+        });
+        for w in [2.0, 3.0, 4.0] {
+            let before = doc.items()[0].clone();
+            doc.apply_merged(Edit::Replace {
+                index: 0,
+                before,
+                after: item(w),
+            });
+        }
+        assert!(doc.undo());
+        assert!(
+            (doc.items()[0].style.width - 1.0).abs() < f32::EPSILON,
+            "one step back to 1"
+        );
+        assert!(doc.redo());
+        doc.seal();
+        let before = doc.items()[0].clone();
+        doc.apply_merged(Edit::Replace {
+            index: 0,
+            before,
+            after: item(9.0),
+        });
+        assert!(doc.undo());
+        assert!(
+            (doc.items()[0].style.width - 4.0).abs() < f32::EPSILON,
+            "sealed: separate step"
+        );
     }
 }

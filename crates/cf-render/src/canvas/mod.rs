@@ -198,6 +198,26 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// Outlines a rounded rectangle centred on its edges.
+    pub fn stroke_rounded(&self, rect: RectF, radius: f32, stroke: &Stroke) {
+        self.set_color(stroke.color);
+        let rounded = D2D1_ROUNDED_RECT {
+            rect: rect.d2d(),
+            radiusX: radius,
+            radiusY: radius,
+        };
+        let style = match stroke.dash {
+            LineDash::Solid => &self.kit.solid,
+            LineDash::Dashed => &self.kit.dashed,
+            LineDash::Dotted => &self.kit.dotted,
+        };
+        // SAFETY: see the impl-level comment.
+        unsafe {
+            self.dc
+                .DrawRoundedRectangle(&raw const rounded, &self.kit.brush, stroke.width, style);
+        }
+    }
+
     /// Strokes a band of `width` pixels just **outside** `rect`, so integer rectangles get
     /// crisp, unblurred edges and never cover selected pixels.
     pub fn stroke_outside(&self, rect: RectF, width: f32, color: Color) {

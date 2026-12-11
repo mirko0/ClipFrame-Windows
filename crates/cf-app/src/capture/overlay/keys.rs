@@ -23,6 +23,8 @@ pub enum Command {
     CopyColor,
     /// Space held: move the selection being drawn instead of resizing it.
     Reposition(bool),
+    /// Show or hide the magnifier.
+    ToggleLoupe,
 }
 
 /// Maps a key event to a command.
@@ -74,6 +76,7 @@ fn character_command(text: &str, modifiers: ModifiersState) -> Option<Command> {
         "c" => Some(Command::SetMode(CaptureMode::BrowserContent)),
         "m" => Some(Command::SetMode(CaptureMode::Monitor)),
         "a" => Some(Command::CaptureAll),
+        "z" => Some(Command::ToggleLoupe),
         _ => None,
     }
 }

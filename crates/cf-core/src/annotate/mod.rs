@@ -6,10 +6,15 @@
 mod area;
 mod document;
 mod editor;
+mod handles;
 mod hit;
+pub mod presets;
 mod shape;
+mod style;
 
 pub use area::Area;
 pub use document::{Document, Edit};
-pub use editor::{EditorState, Preview, Tool};
-pub use shape::{Annotation, Dash, MAGNIFY_ZOOM, Rgba, Shape, Style, Vec2, inset_size};
+pub use editor::{EditorState, MAX_RECENT_COLORS, Preview, Tool};
+pub use handles::{handles, snap_line, square};
+pub use shape::{Annotation, MAGNIFY_ZOOM, Shape, Vec2, inset_size};
+pub use style::{ArrowHead, Dash, MAX_RADIUS, Rgba, Style, TextLook, WIDTH_RANGE};

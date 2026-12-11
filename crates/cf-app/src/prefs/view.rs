@@ -8,12 +8,12 @@ use super::widgets;
 
 /// Window size at 100 % scaling.
 pub const WIDTH: f32 = 880.0;
-pub const HEIGHT: f32 = 600.0;
+pub const HEIGHT: f32 = 640.0;
 const SIDEBAR: f32 = 200.0;
 pub const PAD: f32 = 32.0;
 const ROW_TOP: f32 = 96.0;
 const SETUP_ROW_TOP: f32 = 200.0;
-const ROW_HEIGHT: f32 = 80.0;
+const ROW_HEIGHT: f32 = 72.0;
 const CONTROL_W: f32 = 300.0;
 const CONTROL_H: f32 = 36.0;
 const NAV_W: f32 = 176.0;

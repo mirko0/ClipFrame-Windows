@@ -5,6 +5,7 @@
 mod edit;
 mod home;
 mod model;
+mod pages;
 mod view;
 mod widgets;
 

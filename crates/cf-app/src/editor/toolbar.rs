@@ -45,12 +45,13 @@ const TOOL_GROUPS: [&[(Tool, &str)]; 4] = [
 ];
 
 /// Every tool option, in toolbar order.
-const OPTIONS: [Item; 5] = [
-    (BUTTON, Command::ColorMenu, "Colour (1–8)"),
-    (BUTTON, Command::CycleWidth, "Thickness / strength ([ ])"),
-    (BUTTON, Command::CycleDash, "Line style (D)"),
-    (BUTTON, Command::ToggleFill, "Fill (F)"),
-    (WIDE, Command::CycleOpacity, "Opacity (O)"),
+const OPTIONS: [Item; 2] = [
+    (BUTTON, Command::ColorMenu, "Colour and opacity (1–8)"),
+    (
+        BUTTON,
+        Command::StyleMenu,
+        "Style: thickness, line, ends, shadow",
+    ),
 ];
 
 /// One clickable toolbar item.
@@ -78,6 +79,7 @@ pub fn uses(tool: Tool, option: Command) -> bool {
     };
     match option {
         Command::ColorMenu => !matches!(tool, Select | Redact | Blur | Spotlight | Crop),
+        Command::StyleMenu => super::panel::has_style(tool),
         Command::CycleWidth => matches!(
             tool,
             Pen | Highlighter | Line | Arrow | Rect | Ellipse | Step | Redact | Blur | Magnify
@@ -226,8 +228,8 @@ pub struct Look<'a> {
     pub scale: f32,
     /// A short message (e.g. "Copied") shown at the right end.
     pub status: Option<&'a str>,
-    /// The colour menu is open.
-    pub colors_open: bool,
+    /// The style panel's open section, if any.
+    pub panel: Option<super::panel::Section>,
 }
 
 pub fn paint(canvas: &Canvas<'_>, layout: &Layout, look: &Look<'_>) {
@@ -275,11 +277,17 @@ fn is_active(command: Command, look: &Look<'_>) -> bool {
     let style = look.state.style();
     match command {
         Command::Tool(tool) => look.state.tool() == tool,
-        Command::ColorMenu => look.colors_open,
+        Command::ColorMenu => look.panel == Some(super::panel::Section::Colour),
+        Command::StyleMenu => look.panel == Some(super::panel::Section::Style),
         Command::ToggleFill => style.filled,
         Command::CycleDash => style.dash != Dash::Solid,
         _ => false,
     }
+}
+
+/// Draws `button`'s icon (also used by the floating bar).
+pub fn paint_icon(canvas: &Canvas<'_>, button: &Button, style: Style, s: f32) {
+    icon(canvas, button, style, s);
 }
 
 fn icon(canvas: &Canvas<'_>, button: &Button, style: Style, s: f32) {
@@ -304,41 +312,49 @@ fn icon(canvas: &Canvas<'_>, button: &Button, style: Style, s: f32) {
             };
             canvas.stroke_ellipse(dot.inflate(1.5 * s), &ring);
         }
-        Command::CycleWidth => {
-            let stroke = Stroke {
-                width: style.width * s * 0.75,
-                ..line
-            };
-            canvas.stroke_line((cx - half, cy), (cx + half, cy), &stroke);
+        Command::StyleMenu => {
+            for (i, w) in [1.0_f32, 2.0, 3.5].into_iter().enumerate() {
+                #[allow(clippy::cast_precision_loss)] // three lines
+                let y = cy + (i as f32 - 1.0) * 5.0 * s;
+                let stroke = Stroke {
+                    width: w * s,
+                    ..line
+                };
+                canvas.stroke_line((cx - half, y), (cx + half, y), &stroke);
+            }
         }
-        Command::CycleDash => {
-            // Solid shows a dashed sample (what the button switches to), so it doesn't look
-            // like another thickness option.
-            let dash = match style.dash {
-                Dash::Solid | Dash::Dashed => LineDash::Dashed,
-                Dash::Dotted => LineDash::Dotted,
-            };
-            canvas.stroke_line((cx - half, cy), (cx + half, cy), &Stroke { dash, ..line });
+        command => {
+            if let Some((text, size)) = glyph_for(command) {
+                glyph(canvas, text, (cx, cy), s * size);
+            } else if let Some(text) = label_for(command) {
+                label(canvas, text, (cx, cy));
+            }
         }
-        Command::ToggleFill => {
-            let square = RectF::new(cx - half * 0.8, cy - half * 0.8, half * 1.6, half * 1.6);
-            canvas.fill_rect(square, if style.filled { ink() } else { bar() });
-            canvas.stroke_rect(square, &line);
-        }
-        Command::CycleOpacity => label(canvas, &opacity_label(style), (cx, cy)),
-        Command::Undo => glyph(canvas, "↶", (cx, cy), s),
-        Command::Redo => glyph(canvas, "↷", (cx, cy), s),
-        Command::Copy => label(canvas, "Copy", (cx, cy)),
-        Command::Save => label(canvas, "Save", (cx, cy)),
-        Command::Pin => label(canvas, "Pin", (cx, cy)),
-        Command::Drag => label(canvas, "Drag", (cx, cy)),
-        Command::HideSensitive => label(canvas, "Hide", (cx, cy)),
-        _ => {}
     }
 }
 
-fn opacity_label(style: Style) -> String {
-    format!("{}%", u32::from(style.color.a) * 100 / 255)
+/// Symbol buttons: the glyph and its size relative to the default.
+const fn glyph_for(command: Command) -> Option<(&'static str, f32)> {
+    Some(match command {
+        Command::Undo => ("↶", 1.0),
+        Command::Redo => ("↷", 1.0),
+        Command::Duplicate => ("⧉", 0.85),
+        Command::BringToFront => ("⤒", 0.85),
+        Command::Delete => ("✕", 0.8),
+        _ => return None,
+    })
+}
+
+/// Word buttons.
+const fn label_for(command: Command) -> Option<&'static str> {
+    Some(match command {
+        Command::Copy => "Copy",
+        Command::Save => "Save",
+        Command::Pin => "Pin",
+        Command::Drag => "Drag",
+        Command::HideSensitive => "Hide",
+        _ => return None,
+    })
 }
 
 pub fn bar() -> Color {
@@ -402,11 +418,11 @@ mod tests {
                 .map(|b| b.command)
                 .collect()
         };
-        assert!(commands(Tool::Rect).contains(&Command::ToggleFill));
-        assert!(!commands(Tool::Arrow).contains(&Command::ToggleFill));
+        assert!(commands(Tool::Rect).contains(&Command::StyleMenu));
+        assert!(commands(Tool::Arrow).contains(&Command::StyleMenu));
+        assert!(!commands(Tool::Spotlight).contains(&Command::StyleMenu));
         assert!(!commands(Tool::Select).contains(&Command::ColorMenu));
         assert!(commands(Tool::Text).contains(&Command::ColorMenu));
-        assert!(!commands(Tool::Text).contains(&Command::CycleDash));
         let save_x = |tool| {
             layout(1.0, f32::MAX, tool)
                 .buttons

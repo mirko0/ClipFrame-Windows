@@ -68,6 +68,11 @@ impl Smart {
         smart
     }
 
+    /// The BGRA pixel at `(x, y)` of the captured image (for the eyedropper).
+    pub fn pixel(&self, x: u32, y: u32) -> Option<[u8; 4]> {
+        self.image.pixel(x, y)
+    }
+
     pub fn codes(&self) -> &[Code] {
         &self.codes
     }

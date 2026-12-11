@@ -1,6 +1,7 @@
 //! Growing a shape while it is dragged out.
 
 use crate::annotate::area::Area;
+use crate::annotate::handles::{snap_line, square};
 use crate::annotate::shape::{Shape, Vec2, inset_size};
 
 /// Pen points closer than this to the previous one are skipped.
@@ -8,7 +9,8 @@ const PEN_MIN_STEP: f32 = 1.0;
 /// Space between a magnify source and its inset.
 const INSET_GAP: f32 = 16.0;
 
-pub fn extend(shape: &mut Shape, p: Vec2, canvas: Vec2) {
+/// Grows `shape` to `p`; `constrain` (Shift) keeps lines at 45° steps and boxes square.
+pub fn extend(shape: &mut Shape, p: Vec2, canvas: Vec2, constrain: bool) {
     match shape {
         Shape::Pen(points) | Shape::Highlight(points) => {
             if points
@@ -18,15 +20,17 @@ pub fn extend(shape: &mut Shape, p: Vec2, canvas: Vec2) {
                 points.push(p);
             }
         }
-        Shape::Line { to, .. } | Shape::Arrow { to, .. } => *to = p,
-        Shape::Rect { b, .. }
-        | Shape::Ellipse { b, .. }
-        | Shape::Blur { b, .. }
-        | Shape::Redact { b, .. }
-        | Shape::Spotlight { b, .. } => *b = p,
+        Shape::Line { from, to } | Shape::Arrow { from, to } => {
+            *to = if constrain { snap_line(*from, p) } else { p };
+        }
+        Shape::Rect { a, b }
+        | Shape::Ellipse { a, b }
+        | Shape::Blur { a, b }
+        | Shape::Redact { a, b }
+        | Shape::Spotlight { a, b } => *b = if constrain { square(*a, p) } else { p },
         Shape::Magnify { a, b, at } => {
-            *b = p;
-            *at = place_inset(*a, p, canvas);
+            *b = if constrain { square(*a, p) } else { p };
+            *at = place_inset(*a, *b, canvas);
         }
         Shape::Text { .. } | Shape::Step { .. } => {}
     }

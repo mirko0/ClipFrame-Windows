@@ -16,7 +16,7 @@ use windows::Win32::Graphics::Direct3D11::{
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE_SHARED, DWriteCreateFactory, IDWriteFactory,
 };
-use windows::Win32::Graphics::Dxgi::{IDXGIDevice, IDXGIFactory2};
+use windows::Win32::Graphics::Dxgi::{IDXGIDevice, IDXGIDevice1, IDXGIFactory2};
 use windows::core::Interface as _;
 
 /// A Direct3D / Direct2D / DirectWrite call failed.
@@ -49,6 +49,12 @@ impl Gpu {
             create_d3d(D3D_DRIVER_TYPE_WARP)
         })?;
         let dxgi_device: IDXGIDevice = d3d.cast()?;
+        // At most one frame queued per window: what is drawn is what shows next, so the
+        // overlay keeps up with the pointer on every monitor.
+        if let Ok(device1) = dxgi_device.cast::<IDXGIDevice1>() {
+            // SAFETY: plain setter on a valid device.
+            let _ = unsafe { device1.SetMaximumFrameLatency(1) };
+        }
         // SAFETY: plain COM getters on valid interfaces; results are owned smart pointers.
         let dxgi_factory: IDXGIFactory2 = unsafe { dxgi_device.GetAdapter()?.GetParent()? };
         // SAFETY: creating a single-threaded factory with default options has no

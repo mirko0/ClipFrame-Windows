@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::area::Area;
+pub use super::style::{Rgba, Style};
 
 /// A point or offset in image pixels.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
@@ -34,112 +35,6 @@ impl Vec2 {
     /// Euclidean length.
     pub fn length(self) -> f32 {
         self.x.hypot(self.y)
-    }
-}
-
-/// A straight-alpha colour; alpha is the annotation's opacity.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Rgba {
-    /// Red.
-    pub r: u8,
-    /// Green.
-    pub g: u8,
-    /// Blue.
-    pub b: u8,
-    /// Opacity.
-    pub a: u8,
-}
-
-impl Rgba {
-    /// Creates a colour.
-    pub const fn new(r: u8, g: u8, b: u8, a: u8) -> Self {
-        Self { r, g, b, a }
-    }
-
-    /// The same colour with opacity `a`.
-    #[must_use]
-    pub const fn with_alpha(self, a: u8) -> Self {
-        Self { a, ..self }
-    }
-}
-
-/// Stroke pattern.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Dash {
-    /// Continuous.
-    #[default]
-    Solid,
-    /// Long dashes.
-    Dashed,
-    /// Dots.
-    Dotted,
-}
-
-impl Dash {
-    /// The next pattern (for a toggle button).
-    #[must_use]
-    pub const fn next(self) -> Self {
-        match self {
-            Self::Solid => Self::Dashed,
-            Self::Dashed => Self::Dotted,
-            Self::Dotted => Self::Solid,
-        }
-    }
-}
-
-/// How an annotation is drawn.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct Style {
-    /// Stroke (and fill) colour.
-    pub color: Rgba,
-    /// Stroke width in image pixels.
-    pub width: f32,
-    /// Stroke pattern.
-    pub dash: Dash,
-    /// Rectangles and ellipses are filled instead of outlined.
-    pub filled: bool,
-}
-
-impl Default for Style {
-    fn default() -> Self {
-        Self {
-            color: Rgba::new(0xE5, 0x39, 0x35, 0xFF),
-            width: 4.0,
-            dash: Dash::Solid,
-            filled: false,
-        }
-    }
-}
-
-impl Style {
-    /// Default size of new text for this style (grows with the stroke width).
-    pub fn text_size(&self) -> f32 {
-        12.0 + self.width * 4.0
-    }
-
-    /// Radius of a step-counter badge.
-    pub fn step_radius(&self) -> f32 {
-        10.0 + self.width * 2.0
-    }
-
-    /// Length of an arrow head.
-    pub fn arrow_head(&self) -> f32 {
-        8.0 + self.width * 3.0
-    }
-
-    /// Width of a highlighter stroke.
-    pub fn highlight_width(&self) -> f32 {
-        8.0 + self.width * 4.0
-    }
-
-    /// Standard deviation of a blur.
-    pub fn blur_sigma(&self) -> f32 {
-        4.0 + self.width * 2.0
-    }
-
-    /// Edge length of a pixelation block, in whole pixels.
-    pub fn pixel_block(&self) -> f32 {
-        (6.0 + self.width * 2.5).round()
     }
 }
 
@@ -410,10 +305,5 @@ mod tests {
         let (min, max) = item.bounds();
         assert_eq!(min, Vec2::new(103.0, 3.0));
         assert_eq!(max, Vec2::new(147.0, 27.0));
-    }
-
-    #[test]
-    fn dash_cycles() {
-        assert_eq!(Dash::Solid.next().next().next(), Dash::Solid);
     }
 }

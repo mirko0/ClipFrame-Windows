@@ -1,0 +1,172 @@
+//! The pages of the main window and of the first-run setup, and the rows on them.
+
+use super::model::{Field, Page, Row};
+
+const fn row(field: Field, label: &'static str, hint: &'static str) -> Row {
+    Row { field, label, hint }
+}
+
+/// The main window's pages (shown with a sidebar): home, then the settings.
+pub const SETTINGS: [Page; 5] = [
+    Page {
+        title: "Home",
+        intro: "Press {hotkey} anywhere to capture.",
+        rows: &[],
+    },
+    Page {
+        title: "Capture",
+        intro: "",
+        rows: &[
+            row(
+                Field::CaptureHotkey,
+                "Capture shortcut",
+                "Opens the capture overlay from anywhere.",
+            ),
+            row(
+                Field::ReplaceSnipping,
+                "Use Win+Shift+S",
+                "Opens ClipFrame instead of the Snipping Tool, which then never starts.",
+            ),
+            row(
+                Field::RepeatHotkey,
+                "Repeat last region",
+                "Captures the previous region again. Backspace clears.",
+            ),
+            row(
+                Field::StartMode,
+                "Start in",
+                "How the overlay picks what to capture.",
+            ),
+            row(
+                Field::ShowMagnifier,
+                "Show the magnifier",
+                "Zoomed pixels and colour while selecting. Z switches it.",
+            ),
+            row(Field::IncludeCursor, "Include the mouse pointer", ""),
+            row(Field::Delay, "Delay", "Wait before the screen is frozen."),
+        ],
+    },
+    Page {
+        title: "Saving",
+        intro: "",
+        rows: &[
+            row(Field::AutoSave, "Save every capture", ""),
+            row(Field::SaveDir, "Folder", ""),
+            row(
+                Field::FileName,
+                "File name",
+                "{date} {time} {app} {title} {n}",
+            ),
+            row(
+                Field::DateFolders,
+                "Monthly folders",
+                "Save into a YYYY-MM subfolder.",
+            ),
+            row(
+                Field::DeleteAfter,
+                "Delete old captures",
+                "Only captures ClipFrame saved.",
+            ),
+            row(
+                Field::KeepRecent,
+                "Recent captures",
+                "Kept for the tray's Recent menu.",
+            ),
+        ],
+    },
+    Page {
+        title: "After capture",
+        intro: "",
+        rows: &[
+            row(Field::CopyOnCapture, "Copy to the clipboard", ""),
+            row(Field::OpenEditor, "Open the editor", ""),
+            row(
+                Field::UpdateOnEdit,
+                "Update the clipboard while editing",
+                "",
+            ),
+            row(
+                Field::Toast,
+                "Show a notification",
+                "When the editor doesn't open.",
+            ),
+            row(Field::SpotlightDim, "Spotlight dimming", ""),
+        ],
+    },
+    Page {
+        title: "System",
+        intro: "",
+        rows: &[
+            row(Field::StartWithWindows, "Start with Windows", ""),
+            row(
+                Field::KeepGpu,
+                "Keep graphics ready",
+                "Faster next capture, or less memory.",
+            ),
+        ],
+    },
+];
+
+/// The home page in [`SETTINGS`].
+pub const HOME: usize = 0;
+/// The first real settings page in [`SETTINGS`].
+pub const FIRST_SETTINGS: usize = 1;
+
+/// The first-run setup, one page per step.
+pub const SETUP: [Page; 7] = [
+    Page {
+        title: "Welcome to ClipFrame",
+        intro: "A fast screenshot tool that waits in the tray. These few steps set it up — \
+                everything can be changed later in Settings.",
+        rows: &[],
+    },
+    Page {
+        title: "Your capture shortcut",
+        intro: "Press it anywhere to start a capture. To change it, click the box and press \
+                a new shortcut.",
+        rows: &[row(Field::CaptureHotkey, "Capture shortcut", "")],
+    },
+    Page {
+        title: "Where captures go",
+        intro: "Captures are copied to the clipboard; saving a file as well is up to you.",
+        rows: &[
+            row(Field::AutoSave, "Save every capture", ""),
+            row(Field::SaveDir, "Folder", ""),
+            row(
+                Field::FileName,
+                "File name",
+                "{date} {time} {app} {title} {n}",
+            ),
+        ],
+    },
+    Page {
+        title: "Clipboard and editor",
+        intro: "The editor opens after each capture for arrows, text, redaction and more.",
+        rows: &[
+            row(Field::CopyOnCapture, "Copy to the clipboard", ""),
+            row(Field::OpenEditor, "Open the editor", ""),
+            row(
+                Field::UpdateOnEdit,
+                "Update the clipboard while editing",
+                "",
+            ),
+        ],
+    },
+    Page {
+        title: "How a capture starts",
+        intro: "Free select lets you drag any area, or click a window to take all of it. \
+                You can switch modes with keys while capturing.",
+        rows: &[row(Field::StartMode, "Start in", "")],
+    },
+    Page {
+        title: "Start with Windows",
+        intro: "So the shortcut works right after you sign in.",
+        rows: &[row(Field::StartWithWindows, "Start with Windows", "")],
+    },
+    Page {
+        title: "All set",
+        intro: "Press {hotkey} to capture. ClipFrame waits in the tray — right-click its icon \
+                for recent captures and settings.",
+        rows: &[],
+    },
+];

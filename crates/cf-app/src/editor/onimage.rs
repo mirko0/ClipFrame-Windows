@@ -110,6 +110,9 @@ impl Editor {
     /// The pointer for the Select tool over text (I-beam) or a code (hand).
     /// The pointer for where it is (`in_toolbar` covers the colour menu too).
     pub(super) fn cursor_icon(&self, in_toolbar: bool) -> CursorIcon {
+        if let Some(icon) = self.chrome_cursor(self.input.pointer) {
+            return icon;
+        }
         if !in_toolbar {
             let (zoom, at) = (self.view().zoom, self.to_image(self.input.pointer));
             if self.over_text_handle(at, zoom) {

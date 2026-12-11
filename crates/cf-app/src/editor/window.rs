@@ -42,7 +42,7 @@ pub fn create(
     );
     window.set_min_inner_size(Some(PhysicalSize::new(
         to_px(narrowest),
-        to_px(tallest + 120.0 * scale),
+        to_px(tallest + (super::presetbar::HEIGHT + 120.0) * scale),
     )));
     Ok(window)
 }
@@ -67,7 +67,8 @@ fn window_size(image: (u32, u32), scale: f32, work_area: Rect) -> PhysicalSize<u
         .max(toolbar::narrowest(scale));
     #[allow(clippy::cast_precision_loss)]
     let width = (image.0 as f32 + chrome).max(floor).min(max_w.max(floor));
-    let bar = toolbar::height(&toolbar::layout(scale, width, Tool::Rect).buttons, scale);
+    let bar = toolbar::height(&toolbar::layout(scale, width, Tool::Rect).buttons, scale)
+        + super::presetbar::HEIGHT * scale;
     #[allow(clippy::cast_precision_loss)]
     let height = (image.1 as f32 + chrome + bar)
         .max(300.0 * scale)

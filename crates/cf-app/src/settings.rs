@@ -36,6 +36,8 @@ pub fn delivery(config: &Config, paths: &AppPaths) -> Delivery {
         fallback_dir: paths.fallback_captures_dir.clone(),
         spotlight_dim: config.editor.spotlight_opacity(),
         naming: config.output.naming(),
+        presets: config.editor.presets.clone(),
+        recent_colors: config.editor.recent_colors.clone(),
     };
     let history = (config.history.keep > 0).then(|| HistoryStore {
         dir: paths.history_dir.clone(),
@@ -50,6 +52,54 @@ pub fn delivery(config: &Config, paths: &AppPaths) -> Delivery {
         toast: config.notifications.toast,
         editor,
         open_editor: config.editor.open_after_capture,
+    }
+}
+
+/// The settings file, once known (set by the helper at start-up).
+static CONFIG_FILE: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// Remembers where the settings file is, for changes made outside the settings window.
+pub fn use_config_file(path: &Path) {
+    let _ = CONFIG_FILE.set(path.to_path_buf());
+}
+
+/// Saves the magnifier choice made on the capture overlay.
+pub fn remember_magnifier(on: bool) {
+    let Some(path) = CONFIG_FILE.get() else {
+        return;
+    };
+    let mut config = load_config(path);
+    if config.capture.show_magnifier == on {
+        return;
+    }
+    config.capture.show_magnifier = on;
+    if let Err(err) = config::save(path, &config) {
+        tracing::warn!("could not save the magnifier setting: {err}");
+    }
+}
+
+/// Saves the editor's preset list.
+pub fn remember_presets(presets: &[cf_core::annotate::presets::Preset]) {
+    update_config(|config| config.editor.presets = presets.to_vec());
+}
+
+/// Saves the editor's recent colours.
+pub fn remember_recent_colors(colors: &[cf_core::annotate::Rgba]) {
+    update_config(|config| config.editor.recent_colors = colors.to_vec());
+}
+
+/// Loads the settings file, changes it and saves it (when it changed).
+fn update_config(change: impl FnOnce(&mut Config)) {
+    let Some(path) = CONFIG_FILE.get() else {
+        return;
+    };
+    let mut config = load_config(path);
+    let before = config.clone();
+    change(&mut config);
+    if config != before
+        && let Err(err) = config::save(path, &config)
+    {
+        tracing::warn!("could not save the settings: {err}");
     }
 }
 

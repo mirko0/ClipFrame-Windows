@@ -167,8 +167,15 @@ pub fn selection_frame(canvas: &Canvas<'_>, item: &Annotation, zoom: f32) {
     canvas.stroke_rect(rect, &stroke);
 }
 
-/// One annotation; `step` is its number when it is a step badge.
+/// One annotation (and its shadow); `step` is its number when it is a step badge.
 pub fn annotation(canvas: &Canvas<'_>, item: &Annotation, step: usize) {
+    for pass in super::marks::shadow_passes(item) {
+        draw(canvas, &pass, step);
+    }
+    draw(canvas, item, step);
+}
+
+fn draw(canvas: &Canvas<'_>, item: &Annotation, step: usize) {
     let style = &item.style;
     let color = color(style.color);
     let stroke = Stroke {
@@ -182,15 +189,26 @@ pub fn annotation(canvas: &Canvas<'_>, item: &Annotation, step: usize) {
             canvas.stroke_polyline(&points, &stroke);
         }
         Shape::Line { from, to } => canvas.stroke_line(xy(*from), xy(*to), &stroke),
-        Shape::Arrow { from, to } => arrow(canvas, *from, *to, style.arrow_head(), &stroke),
-        Shape::Rect { a, b } if style.filled => canvas.fill_rect(rect(*a, *b), color),
+        Shape::Arrow { from, to } => {
+            super::marks::arrow(
+                canvas,
+                (*from, *to),
+                style.head,
+                style.arrow_head(),
+                &stroke,
+            );
+        }
+        Shape::Rect { a, b } if style.filled => {
+            canvas.fill_rounded(rect(*a, *b), style.radius, color);
+        }
+        Shape::Rect { a, b } if style.radius > 0.0 => {
+            canvas.stroke_rounded(rect(*a, *b), style.radius, &stroke);
+        }
         Shape::Rect { a, b } => canvas.stroke_rect(rect(*a, *b), &stroke),
         Shape::Ellipse { a, b } if style.filled => canvas.fill_ellipse(rect(*a, *b), color),
         Shape::Ellipse { a, b } => canvas.stroke_ellipse(rect(*a, *b), &stroke),
         Shape::Text { at, text, size } => {
-            if let Some(block) = canvas.text_sized(text, *size, true) {
-                canvas.draw_text(&block, at.x, at.y, color);
-            }
+            super::marks::text(canvas, (*at, text, *size), style.text, style.color);
         }
         Shape::Step { at } => step_badge(canvas, *at, style.step_radius(), color, step),
         Shape::Highlight(points) => {
@@ -203,28 +221,6 @@ pub fn annotation(canvas: &Canvas<'_>, item: &Annotation, step: usize) {
         | Shape::Spotlight { .. }
         | Shape::Magnify { .. } => {}
     }
-}
-
-fn arrow(canvas: &Canvas<'_>, from: Vec2, to: Vec2, head: f32, stroke: &Stroke) {
-    let delta = to.minus(from);
-    let length = delta.length();
-    if length < f32::EPSILON {
-        return;
-    }
-    let head = head.min(length);
-    let dir = Vec2::new(delta.x / length, delta.y / length);
-    let normal = Vec2::new(-dir.y, dir.x);
-    let base = Vec2::new(to.x - dir.x * head, to.y - dir.y * head);
-    // End the shaft inside the head so its round cap doesn't poke out of the tip.
-    let shaft_end = Vec2::new(to.x - dir.x * head * 0.6, to.y - dir.y * head * 0.6);
-    canvas.stroke_line(xy(from), xy(shaft_end), stroke);
-    let half = head * 0.55;
-    let tip = [
-        xy(to),
-        (base.x + normal.x * half, base.y + normal.y * half),
-        (base.x - normal.x * half, base.y - normal.y * half),
-    ];
-    canvas.fill_polygon(&tip, stroke.color);
 }
 
 fn step_badge(canvas: &Canvas<'_>, at: Vec2, radius: f32, color: Color, number: usize) {
@@ -305,5 +301,15 @@ pub fn text_frame(canvas: &Canvas<'_>, item: &Annotation) -> Option<RectF> {
     };
     let block = canvas.text_sized(if text.is_empty() { "M" } else { text }, *size, true)?;
     let width = if text.is_empty() { 0.0 } else { block.width };
-    Some(RectF::new(at.x, at.y, width.max(size * 0.6), block.height))
+    let frame = RectF::new(at.x, at.y, width.max(size * 0.6), block.height);
+    if item.style.text == cf_core::annotate::TextLook::Box {
+        let (px, py) = super::marks::box_padding(*size);
+        return Some(RectF::new(
+            frame.x - px,
+            frame.y - py,
+            frame.w + 2.0 * px,
+            frame.h + 2.0 * py,
+        ));
+    }
+    Some(frame)
 }

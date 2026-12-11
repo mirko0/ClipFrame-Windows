@@ -279,3 +279,75 @@ fn text_being_typed_can_be_resized_and_typing_goes_on() {
     assert_eq!(s.document().items().len(), 1);
     assert!(!s.begin_typing_resize(v(0.0, 0.0)), "nothing being typed");
 }
+
+#[test]
+fn selected_shapes_reshape_by_their_handles() {
+    let mut s = EditorState::new();
+    s.set_tool(Tool::Arrow);
+    drag(&mut s, v(0.0, 0.0), v(100.0, 0.0));
+    s.set_tool(Tool::Select);
+    drag(&mut s, v(50.0, 1.0), v(50.0, 1.0));
+    assert_eq!(s.handles(), vec![v(0.0, 0.0), v(100.0, 0.0)]);
+    assert!(s.begin_reshape(1));
+    s.set_constrain(true);
+    s.pointer_move(v(100.0, 90.0));
+    s.pointer_up(v(100.0, 90.0));
+    let Shape::Arrow { to, .. } = s.document().items()[0].shape else {
+        unreachable!("an arrow")
+    };
+    assert!(
+        (to.x - 95.0).abs() < 0.1 && (to.y - 95.0).abs() < 0.1,
+        "{to:?}"
+    );
+    assert!(s.undo(), "one undoable step");
+    assert!(!s.begin_reshape(0), "nothing selected after undo");
+}
+
+#[test]
+fn shift_draws_squares_and_45_degree_lines() {
+    let mut s = EditorState::new();
+    s.set_tool(Tool::Rect);
+    s.set_constrain(true);
+    drag(&mut s, v(0.0, 0.0), v(40.0, 10.0));
+    let Shape::Rect { b, .. } = s.document().items()[0].shape else {
+        unreachable!("a rectangle")
+    };
+    assert_eq!(b, v(40.0, 40.0));
+}
+
+#[test]
+fn duplicate_and_bring_to_front_are_undoable() {
+    let mut s = EditorState::new();
+    s.set_tool(Tool::Rect);
+    drag(&mut s, v(0.0, 0.0), v(40.0, 40.0));
+    drag(&mut s, v(100.0, 100.0), v(140.0, 140.0));
+    s.set_tool(Tool::Select);
+    drag(&mut s, v(0.0, 20.0), v(0.0, 20.0));
+    assert_eq!(s.selected(), Some(0));
+    s.bring_to_front();
+    assert_eq!(s.selected(), Some(1));
+    let Shape::Rect { a, .. } = s.document().items()[1].shape else {
+        unreachable!("a rectangle")
+    };
+    assert_eq!(a, v(0.0, 0.0), "the first rectangle is now on top");
+    s.duplicate_selected();
+    assert_eq!(s.document().items().len(), 3);
+    assert_eq!(s.selected(), Some(2));
+    assert!(s.undo() && s.undo());
+    let Shape::Rect { a, .. } = s.document().items()[0].shape else {
+        unreachable!("a rectangle")
+    };
+    assert_eq!(a, v(0.0, 0.0), "back at the bottom");
+}
+
+#[test]
+fn recent_colours_are_newest_first_without_repeats() {
+    let mut s = EditorState::new();
+    s.set_tool(Tool::Pen);
+    let red = Rgba::new(255, 0, 0, 255);
+    let blue = Rgba::new(0, 0, 255, 255);
+    for color in [red, blue, red.with_alpha(80)] {
+        s.set_style(Style { color, ..s.style() });
+    }
+    assert_eq!(s.recent_colors(), &[red, blue]);
+}

@@ -13,6 +13,8 @@ pub mod animation;
 #[cfg(windows)]
 pub mod clipboard;
 #[cfg(windows)]
+pub mod color_dialog;
+#[cfg(windows)]
 mod com;
 #[cfg(windows)]
 pub mod cursor;

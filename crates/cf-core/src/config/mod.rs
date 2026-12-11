@@ -19,7 +19,7 @@ use crate::naming::{DEFAULT_TEMPLATE, Naming};
 pub const CURRENT_VERSION: u32 = 1;
 
 /// The complete user configuration.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
     /// Schema version, for future migrations.
@@ -137,7 +137,7 @@ impl Default for HotkeyConfig {
 pub const MAX_DELAY_SECS: u8 = 30;
 
 /// Capture behaviour.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CaptureConfig {
     /// Mode the overlay starts in when opened with the capture hotkey.
@@ -149,6 +149,20 @@ pub struct CaptureConfig {
     pub confirm_with_enter: bool,
     /// Seconds to wait between the hotkey and freezing the screen (0–30).
     pub delay_secs: u8,
+    /// Show the magnifier (zoomed pixels, position and colour) while selecting.
+    pub show_magnifier: bool,
+}
+
+impl Default for CaptureConfig {
+    fn default() -> Self {
+        Self {
+            default_mode: CaptureMode::default(),
+            include_cursor: false,
+            confirm_with_enter: false,
+            delay_secs: 0,
+            show_magnifier: true,
+        }
+    }
 }
 
 impl CaptureConfig {
@@ -239,7 +253,7 @@ impl OutputConfig {
 }
 
 /// The annotation editor.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EditorConfig {
     /// Open the editor after every interactive capture (the capture is still saved and
@@ -248,6 +262,10 @@ pub struct EditorConfig {
     /// How dark the spotlight layer makes everything outside its holes, in percent
     /// (clamped to 10–90).
     pub spotlight_dim: u8,
+    /// Style presets the user saved (built-in ones are not stored).
+    pub presets: Vec<crate::annotate::presets::Preset>,
+    /// Colours used lately in the editor, newest first.
+    pub recent_colors: Vec<crate::annotate::Rgba>,
 }
 
 impl Default for EditorConfig {
@@ -255,6 +273,8 @@ impl Default for EditorConfig {
         Self {
             open_after_capture: true,
             spotlight_dim: 55,
+            presets: Vec::new(),
+            recent_colors: Vec::new(),
         }
     }
 }

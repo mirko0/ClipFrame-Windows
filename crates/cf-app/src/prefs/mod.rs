@@ -409,6 +409,7 @@ impl PrefsWindow {
 
     fn paint(&self, canvas: &Canvas<'_>) {
         let s = scale_of(&self.window);
+        view::use_look(self.config.appearance.look);
         canvas.clear(view::background());
         let targets = self.targets();
         let pages = self.pages();

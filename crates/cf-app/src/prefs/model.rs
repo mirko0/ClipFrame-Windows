@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use cf_core::capture_mode::CaptureMode;
-use cf_core::config::{Config, KeepGpuReady};
+use cf_core::config::{Config, KeepGpuReady, Look};
 use cf_core::hotkey::Hotkey;
 
 /// One setting the user can change.
@@ -32,6 +32,8 @@ pub enum Field {
     /// Not stored in the config: the per-user Run key.
     StartWithWindows,
     KeepGpu,
+    /// Floating Islands or Studio Dock, for the editor, capture bar and Settings.
+    Look,
 }
 
 /// How a field is edited.
@@ -106,6 +108,7 @@ const GPU: [KeepGpuReady; 3] = [
     KeepGpuReady::FiveMinutes,
     KeepGpuReady::Always,
 ];
+const LOOK_LABELS: [&str; 2] = [Look::ALL[0].name(), Look::ALL[1].name()];
 const GPU_LABELS: [&str; 3] = ["Release right away", "Keep for 5 minutes", "Always keep"];
 
 impl Field {
@@ -119,6 +122,7 @@ impl Field {
             Self::DeleteAfter => Kind::Choice(&DELETE_LABELS),
             Self::SpotlightDim => Kind::Choice(&DIM_LABELS),
             Self::KeepGpu => Kind::Choice(&GPU_LABELS),
+            Self::Look => Kind::Choice(&LOOK_LABELS),
             Self::SaveDir => Kind::Folder,
             Self::FileName => Kind::Text,
             Self::IncludeCursor
@@ -153,6 +157,12 @@ impl Field {
                 GPU.iter()
                     .position(|g| *g == c.performance.keep_gpu_ready)
                     .unwrap_or(1),
+            ),
+            Self::Look => Value::Choice(
+                Look::ALL
+                    .iter()
+                    .position(|l| *l == c.appearance.look)
+                    .unwrap_or(0),
             ),
             Self::SaveDir => Value::Text(
                 c.output
@@ -203,6 +213,7 @@ impl Field {
             (Self::ReplaceSnipping, Value::Bool(b)) => c.hotkeys.replace_snipping_tool = b,
             (Self::SpotlightDim, Value::Choice(i)) => c.editor.spotlight_dim = *pick(&DIMS, i),
             (Self::KeepGpu, Value::Choice(i)) => c.performance.keep_gpu_ready = *pick(&GPU, i),
+            (Self::Look, Value::Choice(i)) => c.appearance.look = *pick(&Look::ALL, i),
             (Self::SaveDir, Value::Text(path)) => {
                 let path = PathBuf::from(path.trim());
                 c.output.save_dir = (path != ctx.default_dir).then_some(path);
@@ -305,6 +316,18 @@ mod tests {
         assert!(c.hotkeys.replace_snipping_tool);
         assert_eq!(SETTINGS[HOME].title, "Home");
         assert_eq!(SETTINGS[HOME].rows.len(), 0);
+    }
+
+    #[test]
+    fn the_look_defaults_to_floating_islands_and_switches() {
+        let (ctx, mut c) = (ctx(), Config::default());
+        assert_eq!(Field::Look.get(&c, &ctx), Value::Choice(0));
+        assert_eq!(
+            Field::Look.kind(),
+            Kind::Choice(&["Floating Islands", "Studio Dock"])
+        );
+        Field::Look.set(&mut c, Value::Choice(1), &ctx).unwrap();
+        assert_eq!(c.appearance.look, Look::Studio);
     }
 
     #[test]

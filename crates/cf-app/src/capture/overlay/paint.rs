@@ -49,6 +49,8 @@ pub struct Scene {
     pub mode: CaptureMode,
     /// The mode bar, with the magnifier switch's state; `None` while dragging (hidden).
     pub bar: Option<bool>,
+    /// Floating Islands or Studio Dock.
+    pub look: cf_core::config::Look,
 }
 
 pub fn paint(canvas: &Canvas<'_>, target: &Target<'_>, scene: &Scene) {
@@ -76,6 +78,7 @@ pub fn paint(canvas: &Canvas<'_>, target: &Target<'_>, scene: &Scene) {
                 loupe_on,
                 pointer: Some(local),
                 note: &scene.hint,
+                look: scene.look,
             };
             super::modebar::paint(canvas, target.scale, &look);
         }

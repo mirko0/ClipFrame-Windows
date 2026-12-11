@@ -235,6 +235,7 @@ impl CaptureController {
             mode: config.capture.default_mode,
             confirm_with_enter: config.capture.confirm_with_enter,
             show_loupe: config.capture.show_magnifier,
+            look: config.appearance.look,
         };
         let waker = self.waker.clone();
         self.overlay = Some(Overlay::open(event_loop, gpu, desktop, options, waker)?);

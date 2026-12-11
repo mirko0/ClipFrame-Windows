@@ -7,7 +7,7 @@ const fn row(field: Field, label: &'static str, hint: &'static str) -> Row {
 }
 
 /// The main window's pages (shown with a sidebar): home, then the settings.
-pub const SETTINGS: [Page; 5] = [
+pub const SETTINGS: [Page; 6] = [
     Page {
         title: "Home",
         intro: "Press {hotkey} anywhere to capture.",
@@ -92,6 +92,15 @@ pub const SETTINGS: [Page; 5] = [
             ),
             row(Field::SpotlightDim, "Spotlight dimming", ""),
         ],
+    },
+    Page {
+        title: "Appearance",
+        intro: "",
+        rows: &[row(
+            Field::Look,
+            "Look",
+            "The editor, capture bar and this window. The editor uses it from the next capture.",
+        )],
     },
     Page {
         title: "System",

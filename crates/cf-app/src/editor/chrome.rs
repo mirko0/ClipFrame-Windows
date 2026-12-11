@@ -15,7 +15,7 @@ use super::toolbar::{self, Button};
 /// Side of a handle square, in window pixels at 100 %.
 const HANDLE: f32 = 9.0;
 /// Floating bar button size at 100 %.
-const FLOAT_BUTTON: f32 = 30.0;
+const FLOAT_BUTTON: f32 = 34.0;
 
 /// What a press on the layered controls did.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -56,12 +56,6 @@ impl Chrome {
 }
 
 impl Editor {
-    /// Height of the toolbar rows plus the presets row (when shown).
-    pub(super) fn chrome_height(&self) -> f32 {
-        let s = self.scale();
-        toolbar::height(&self.buttons(), s) + presetbar::HEIGHT * s
-    }
-
     pub(super) fn presets_shown(&self) -> bool {
         let tool = self.state.options_tool();
         presetbar::shown(tool)
@@ -71,8 +65,11 @@ impl Editor {
     pub(super) fn preset_chips(&self) -> (Vec<Preset>, Vec<(RectF, Chip)>) {
         let tool = self.state.options_tool();
         let list = presetbar::list(tool, &self.chrome.saved);
-        let top = toolbar::height(&self.buttons(), self.scale());
-        let chips = presetbar::layout(top, list.len(), self.window_size().0, self.scale());
+        let chips = self
+            .layout()
+            .presets
+            .map(|row| presetbar::layout(row, list.len(), self.scale()))
+            .unwrap_or_default();
         (list, chips)
     }
 
@@ -99,7 +96,7 @@ impl Editor {
         #[allow(clippy::cast_precision_loss)] // five buttons
         let width = actions.len() as f32 * size;
         let above = top - size - 14.0 * s;
-        let y = if above >= self.chrome_height() + 4.0 * s {
+        let y = if above >= self.layout().image.y + 4.0 * s {
             above
         } else {
             bottom + 14.0 * s
@@ -111,11 +108,11 @@ impl Editor {
             .map(|(i, (command, label))| {
                 #[allow(clippy::cast_precision_loss)]
                 let at = x + i as f32 * size;
-                Button {
-                    rect: RectF::new(at, y, size, size),
-                    command,
-                    label,
-                }
+                Button::new(
+                    RectF::new(at, y, size, size),
+                    (command, "", label),
+                    toolbar::Kind::Icon,
+                )
             })
             .collect()
     }
@@ -185,7 +182,7 @@ impl Editor {
         if self.preset_press(p) {
             return Some(Press::Used);
         }
-        if p.1 < self.chrome_height() {
+        if self.layout().covers(p) {
             return None;
         }
         if self.chrome.picking {
@@ -383,7 +380,7 @@ impl Editor {
 
     /// The pointer for the layered controls, if they decide it.
     pub(super) fn chrome_cursor(&self, p: (f32, f32)) -> Option<CursorIcon> {
-        if self.chrome.picking && p.1 >= self.chrome_height() {
+        if self.chrome.picking && !self.layout().covers(p) {
             return Some(CursorIcon::Crosshair);
         }
         if self
@@ -403,7 +400,7 @@ impl Editor {
 
     /// Whether `p` is on a control layered over the image (no drawing there).
     pub(super) fn over_chrome(&self, p: (f32, f32)) -> bool {
-        p.1 < self.chrome_height()
+        self.layout().covers(p)
             || self
                 .placed_panel()
                 .is_some_and(|placed| panel::contains(&placed, p))

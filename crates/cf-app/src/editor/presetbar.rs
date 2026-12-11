@@ -1,4 +1,4 @@
-//! The presets row under the toolbar: one-click looks for the current tool (or the selected
+//! Preset chips (Studio: a strip under the top bar; Islands: beside the options): one-click looks for the current tool (or the selected
 //! shape), each chip showing a live preview, plus "Save" for the current look. Saved
 //! presets can be removed with a right-click. Window pixels.
 
@@ -6,18 +6,15 @@ use cf_core::annotate::presets::{self, Preset};
 use cf_core::annotate::{Annotation, Shape, Style, Tool, Vec2};
 use cf_render::{Canvas, Color, RectF};
 
-use super::icons::ink;
 use super::render;
-use super::toolbar::{self, muted};
+use crate::skin::Palette;
 
-/// Row height at 100 % scaling.
+/// Row height at 100 % scaling (Studio's presets strip).
 pub const HEIGHT: f32 = 40.0;
 const CHIP_W: f32 = 118.0;
 const SAVE_W: f32 = 84.0;
 const CHIP_H: f32 = 28.0;
 const GAP: f32 = 6.0;
-const LEFT: f32 = 14.0;
-const LABEL_W: f32 = 64.0;
 
 /// A chip.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,13 +37,13 @@ pub fn list(tool: Tool, saved: &[Preset]) -> Vec<Preset> {
     all
 }
 
-/// Chips for `count` presets in a row starting at `top`, cut off at `width`.
-pub fn layout(top: f32, count: usize, width: f32, s: f32) -> Vec<(RectF, Chip)> {
-    let y = top + (HEIGHT - CHIP_H) / 2.0 * s;
-    let mut x = (LEFT + LABEL_W) * s;
+/// Chips for `count` presets along `row`, cut off to leave room for Save at its end.
+pub fn layout(row: RectF, count: usize, s: f32) -> Vec<(RectF, Chip)> {
+    let y = row.y + (row.h - CHIP_H * s) / 2.0;
+    let mut x = row.x;
     let mut out = Vec::new();
     for index in 0..count {
-        if x + CHIP_W * s + (GAP + SAVE_W) * s > width {
+        if x + CHIP_W * s + (GAP + SAVE_W) * s > row.right() {
             break;
         }
         out.push((
@@ -74,20 +71,11 @@ pub struct RowLook<'a> {
     /// The look in use (a matching chip is highlighted).
     pub current: Style,
     pub hover: Option<Chip>,
-    /// Top of the row.
-    pub top: f32,
+    pub palette: &'a Palette,
 }
 
 pub fn paint(canvas: &Canvas<'_>, chips: &[(RectF, Chip)], look: &RowLook<'_>, s: f32) {
-    let (width, _) = canvas.size();
-    canvas.fill_rect(
-        RectF::new(0.0, look.top, width, HEIGHT * s),
-        Color::rgba8(0x20, 0x20, 0x26, 0xFF),
-    );
-    if let Some(block) = canvas.text_sized("Presets", 12.0 * s, false) {
-        let y = look.top + (HEIGHT * s - block.height) / 2.0;
-        canvas.draw_text(&block, LEFT * s, y, muted());
-    }
+    let palette = look.palette;
     for (rect, chip) in chips {
         let hovered = look.hover == Some(*chip);
         match chip {
@@ -96,7 +84,7 @@ pub fn paint(canvas: &Canvas<'_>, chips: &[(RectF, Chip)], look: &RowLook<'_>, s
                     continue;
                 };
                 let on = preset.style == look.current;
-                chip_frame(canvas, *rect, on, hovered, s);
+                chip_frame(canvas, *rect, (on, hovered), palette, s);
                 let sample = RectF::new(
                     rect.x + 6.0 * s,
                     rect.y + 4.0 * s,
@@ -107,58 +95,66 @@ pub fn paint(canvas: &Canvas<'_>, chips: &[(RectF, Chip)], look: &RowLook<'_>, s
                 if let Some(block) = canvas.text_sized(&preset.name, 12.5 * s, false) {
                     let x = sample.right() + 8.0 * s;
                     canvas.push_clip(RectF::new(x, rect.y, rect.right() - x - 4.0 * s, rect.h));
-                    canvas.draw_text(&block, x, rect.y + (rect.h - block.height) / 2.0, ink());
+                    let y = rect.y + (rect.h - block.height) / 2.0;
+                    canvas.draw_text(&block, x, y, palette.ink);
                     canvas.pop_clip();
                 }
             }
             Chip::Save => {
-                chip_frame(canvas, *rect, false, hovered, s);
+                chip_frame(canvas, *rect, (false, hovered), palette, s);
                 if let Some(block) = canvas.text_sized("+ Save", 12.5 * s, false) {
                     let x = rect.x + (rect.w - block.width) / 2.0;
-                    canvas.draw_text(&block, x, rect.y + (rect.h - block.height) / 2.0, muted());
+                    let y = rect.y + (rect.h - block.height) / 2.0;
+                    canvas.draw_text(&block, x, y, palette.muted);
                 }
             }
         }
     }
 }
 
-/// The row when the current tool has no presets.
-pub fn paint_empty(canvas: &Canvas<'_>, top: f32, s: f32) {
-    let (width, _) = canvas.size();
-    canvas.fill_rect(
-        RectF::new(0.0, top, width, HEIGHT * s),
-        Color::rgba8(0x20, 0x20, 0x26, 0xFF),
-    );
-    if let Some(block) = canvas.text_sized(
-        "Pick a drawing tool or select a shape for presets",
-        12.0 * s,
-        false,
-    ) {
-        let y = top + (HEIGHT * s - block.height) / 2.0;
-        canvas.draw_text(&block, LEFT * s, y, muted());
-    }
+/// Studio's presets strip: its label, or a hint when the tool has no presets.
+pub fn paint_shelf(canvas: &Canvas<'_>, shelf: RectF, shown: bool, palette: &Palette, s: f32) {
+    let text = if shown {
+        "Presets"
+    } else {
+        "Pick a drawing tool or select a shape for presets"
+    };
+    let at = RectF::new(shelf.x + 14.0 * s, shelf.y, shelf.w, shelf.h);
+    super::toolbar::paint_text(canvas, at, text, palette.muted, (12.0 * s, false));
 }
 
-fn chip_frame(canvas: &Canvas<'_>, rect: RectF, on: bool, hovered: bool, s: f32) {
+fn chip_frame(
+    canvas: &Canvas<'_>,
+    rect: RectF,
+    (on, hovered): (bool, bool),
+    palette: &Palette,
+    s: f32,
+) {
     let fill = if hovered {
-        toolbar::hovered()
+        palette.hover
     } else {
-        Color::rgba8(0x2C, 0x2C, 0x34, 0xFF)
+        palette.raised
     };
-    canvas.fill_rounded(rect, 7.0 * s, fill);
+    canvas.fill_rounded(rect, 8.0 * s, fill);
     if on {
         let ring = cf_render::Stroke {
             width: 1.5 * s,
-            color: Color::rgba8(0x4F, 0xA3, 0xFF, 0xFF),
+            color: palette.accent,
             dash: cf_render::LineDash::Solid,
         };
-        canvas.stroke_rounded(rect.inflate(-0.75 * s), 7.0 * s, &ring);
+        canvas.stroke_rounded(rect.inflate(-0.75 * s), 8.0 * s, &ring);
     }
 }
 
 /// A small sample of `tool`'s shape drawn in `style` inside `area`.
 fn preview(canvas: &Canvas<'_>, area: RectF, tool: Tool, style: Style, s: f32) {
-    canvas.fill_rounded(area, 4.0 * s, Color::rgba8(0x3A, 0x3F, 0x4F, 0xFF));
+    // A marker darkens what is under it, so it shows its colour only on paper.
+    let ground = if tool == Tool::Highlighter {
+        Color::rgba8(0xF4, 0xF5, 0xF8, 0xFF)
+    } else {
+        Color::rgba8(0x3A, 0x3F, 0x4F, 0xFF)
+    };
+    canvas.fill_rounded(area, 4.0 * s, ground);
     let Some((shape, style)) = sample(area, tool, style, s) else {
         return;
     };
@@ -226,7 +222,7 @@ mod tests {
 
     #[test]
     fn chips_fit_and_save_always_shows() {
-        let chips = layout(48.0, 8, 700.0, 1.0);
+        let chips = layout(RectF::new(78.0, 48.0, 622.0, 40.0), 8, 1.0);
         assert!(chips.iter().all(|(r, _)| r.right() <= 700.0));
         assert_eq!(chips.last().map(|(_, c)| *c), Some(Chip::Save));
         assert!(chips.len() < 9, "cut off to fit");

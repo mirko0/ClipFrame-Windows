@@ -13,6 +13,7 @@ use windows::Win32::Graphics::DirectWrite::{
 use windows::core::w;
 
 use crate::Gpu;
+use crate::canvas::IconCache;
 
 /// Dash pattern in multiples of the stroke width (round caps extend each dash by one width).
 const DASHES: [f32; 2] = [2.0, 2.5];
@@ -27,6 +28,7 @@ pub struct Kit {
     pub solid: ID2D1StrokeStyle,
     pub dashed: ID2D1StrokeStyle,
     pub dotted: ID2D1StrokeStyle,
+    pub icons: IconCache,
 }
 
 impl Kit {
@@ -39,6 +41,7 @@ impl Kit {
             solid: stroke_style(gpu, None)?,
             dashed: stroke_style(gpu, Some(&DASHES))?,
             dotted: stroke_style(gpu, Some(&DOTS))?,
+            icons: IconCache::default(),
         })
     }
 

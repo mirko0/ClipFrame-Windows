@@ -1,53 +1,68 @@
-//! The mode bar at the bottom centre of the overlay: one button per capture mode, each with
-//! a keycap showing its shortcut, then the magnifier toggle. Clicking a button does what its
-//! key does.
+//! The mode bar at the bottom centre of the overlay: one tile per capture mode (icon and
+//! short name), then the magnifier toggle. Hovering a tile shows its key; clicking it does
+//! what its key does. Both looks share the layout and differ only in colour (light island
+//! or dark dock).
 //!
 //! Layout uses fixed sizes (no text measuring), so hit-testing works without a canvas.
 //! Coordinates are the window's physical pixels; `s` is the monitor's UI scale.
 
 use cf_core::capture_mode::CaptureMode;
+use cf_core::config::Look;
+use cf_core::icon::Icon;
 use cf_render::{Canvas, Color, RectF, Stroke};
 
 use super::keys::Command;
+use crate::skin::Palette;
 
-const BUTTON_H: f32 = 34.0;
-const GAP: f32 = 4.0;
+const TILE_W: f32 = 72.0;
+const TILE_H: f32 = 54.0;
+const GAP: f32 = 2.0;
 const PAD: f32 = 6.0;
 const BOTTOM: f32 = 28.0;
-const KEYCAP: f32 = 20.0;
+const KEYCAP: f32 = 18.0;
 /// Extra space before the toggles that follow the modes.
 const GROUP_GAP: f32 = 14.0;
 
-/// The buttons, left to right: keycap letter, label, what a click does, and width at 100 %.
-pub const ITEMS: [(&str, &str, Command, f32); 8] = [
-    ("F", "Free", Command::SetMode(CaptureMode::FreeSelect), 84.0),
+/// The tiles, left to right: key, short name, what a click does, and icon.
+pub const ITEMS: [(&str, &str, Command, Icon); 8] = [
+    (
+        "F",
+        "Free",
+        Command::SetMode(CaptureMode::FreeSelect),
+        Icon::Lasso,
+    ),
     (
         "R",
         "Rectangle",
         Command::SetMode(CaptureMode::Rectangle),
-        114.0,
+        Icon::Screenshot,
     ),
-    ("W", "Window", Command::SetMode(CaptureMode::Window), 104.0),
+    (
+        "W",
+        "Window",
+        Command::SetMode(CaptureMode::Window),
+        Icon::Window,
+    ),
     (
         "E",
-        "Element",
+        "UI element",
         Command::SetMode(CaptureMode::Element),
-        106.0,
+        Icon::Element,
     ),
     (
         "C",
-        "Page",
+        "Web page",
         Command::SetMode(CaptureMode::BrowserContent),
-        88.0,
+        Icon::Page,
     ),
     (
         "M",
         "Monitor",
         Command::SetMode(CaptureMode::Monitor),
-        108.0,
+        Icon::Monitor,
     ),
-    ("A", "All screens", Command::CaptureAll, 122.0),
-    ("Z", "Magnifier", Command::ToggleLoupe, 120.0),
+    ("A", "All screens", Command::CaptureAll, Icon::AllScreens),
+    ("Z", "Magnifier", Command::ToggleLoupe, Icon::Loupe),
 ];
 
 /// Whether a gap separates item `index` from the one before it.
@@ -63,32 +78,37 @@ pub struct BarLook<'a> {
     pub pointer: Option<(f32, f32)>,
     /// What to do now, shown above the bar.
     pub note: &'a str,
+    pub look: Look,
 }
 
 /// The bar's panel and its buttons on a `screen`-sized window.
 pub fn layout(screen: (f32, f32), s: f32) -> (RectF, Vec<RectF>) {
     let mut x = PAD;
     let mut lefts = Vec::with_capacity(ITEMS.len());
-    for (index, (.., width)) in ITEMS.iter().enumerate() {
+    for index in 0..ITEMS.len() {
         if index > 0 {
             x += GAP + if starts_group(index) { GROUP_GAP } else { 0.0 };
         }
         lefts.push(x);
-        x += width;
+        x += TILE_W;
     }
     let width = (x + PAD) * s;
-    let height = (PAD * 2.0 + BUTTON_H) * s;
+    let height = (PAD * 2.0 + TILE_H) * s;
     let panel = RectF::new(
         ((screen.0 - width) / 2.0).round(),
         (screen.1 - BOTTOM * s - height).round(),
         width.round(),
         height.round(),
     );
-    let buttons = ITEMS
-        .iter()
-        .zip(lefts)
-        .map(|((.., w), left)| {
-            RectF::new(panel.x + left * s, panel.y + PAD * s, w * s, BUTTON_H * s)
+    let buttons = lefts
+        .into_iter()
+        .map(|left| {
+            RectF::new(
+                panel.x + left * s,
+                panel.y + PAD * s,
+                TILE_W * s,
+                TILE_H * s,
+            )
         })
         .collect();
     (panel, buttons)
@@ -128,96 +148,96 @@ pub fn hit(screen: (f32, f32), s: f32, p: (f32, f32)) -> Option<usize> {
 
 /// Draws the bar; `note` (what to do now) goes in a pill above it.
 pub fn paint(canvas: &Canvas<'_>, s: f32, look: &BarLook<'_>) {
+    let palette = Palette::of(look.look);
     let screen = canvas.size();
     let (panel, buttons) = layout(screen, s);
-    canvas.fill_rounded(panel, 9.0 * s, panel_bg());
+    let radius = if look.look == Look::Islands {
+        16.0
+    } else {
+        10.0
+    } * s;
+    canvas.fill_rounded(
+        panel,
+        radius,
+        Color {
+            a: 0.96,
+            ..palette.surface
+        },
+    );
+    canvas.stroke_rounded(panel, radius, &line(palette.line, s));
     let hover = look.pointer.and_then(|p| hit(screen, s, p));
-    let note = look.note;
-    for (index, ((letter, label, command, _), rect)) in ITEMS.iter().zip(&buttons).enumerate() {
-        let active = *command == Command::SetMode(look.mode)
-            || (*command == Command::ToggleLoupe && look.loupe_on);
-        if active || hover == Some(index) {
-            let fill = if active { active_bg() } else { hover_bg() };
-            canvas.fill_rounded(*rect, 6.0 * s, fill);
-        }
-        button(canvas, *rect, letter, label, s);
+    for (index, (item, rect)) in ITEMS.iter().zip(&buttons).enumerate() {
+        let active = item.2 == Command::SetMode(look.mode)
+            || (item.2 == Command::ToggleLoupe && look.loupe_on);
+        let state = (active, hover == Some(index));
+        tile(canvas, *rect, item, state, (&palette, s));
     }
+    let note = look.note;
     if let Some(block) = canvas.text(note).filter(|_| !note.is_empty()) {
-        let (pad_x, pad_y) = (10.0 * s, 4.0 * s);
+        let (pad_x, pad_y) = (12.0 * s, 6.0 * s);
         let size = (block.width + 2.0 * pad_x, block.height + 2.0 * pad_y);
         let at = RectF::new(
             (screen.0 - size.0) / 2.0,
-            panel.y - 8.0 * s - size.1,
+            panel.y - 10.0 * s - size.1,
             size.0,
             size.1,
         );
-        canvas.fill_rounded(at, 5.0 * s, panel_bg());
-        canvas.draw_text(&block, at.x + pad_x, at.y + pad_y, muted());
+        canvas.fill_rounded(at, size.1 / 2.0, palette.tip);
+        canvas.draw_text(&block, at.x + pad_x, at.y + pad_y, palette.tip_ink);
     }
 }
 
-/// A keycap with `letter`, then `label`.
-fn button(canvas: &Canvas<'_>, rect: RectF, letter: &str, label: &str, s: f32) {
+/// One tile: background for its state, icon over its name, and its key while hovered.
+fn tile(
+    canvas: &Canvas<'_>,
+    rect: RectF,
+    &(letter, label, _, icon): &(&str, &str, Command, Icon),
+    (active, hovered): (bool, bool),
+    (palette, s): (&Palette, f32),
+) {
+    let (fill, ink) = match (active, hovered) {
+        (true, _) => (Some(palette.active), palette.active_ink),
+        (false, true) => (Some(palette.hover), palette.ink),
+        _ => (None, palette.ink),
+    };
+    if let Some(fill) = fill {
+        canvas.fill_rounded(rect, 12.0 * s, fill);
+    }
+    let size = 20.0 * s;
+    let glyph = RectF::new(rect.x + (rect.w - size) / 2.0, rect.y + 8.0 * s, size, size);
+    canvas.fill_icon(icon, active, glyph, ink);
+    if let Some(block) = canvas.text_sized(label, 11.0 * s, false) {
+        let x = rect.x + (rect.w - block.width) / 2.0;
+        canvas.draw_text(&block, x, rect.bottom() - block.height - 6.0 * s, ink);
+    }
+    if hovered {
+        keycap(canvas, rect, letter, (palette, s));
+    }
+}
+
+/// The tile's key in a small cap at its top-right corner.
+fn keycap(canvas: &Canvas<'_>, rect: RectF, letter: &str, (palette, s): (&Palette, f32)) {
     let side = KEYCAP * s;
     let cap = RectF::new(
-        (rect.x + 8.0 * s).round(),
-        (rect.y + (rect.h - side) / 2.0).round(),
+        (rect.right() - side - 3.0 * s).round(),
+        (rect.y + 3.0 * s).round(),
         side.round(),
         side.round(),
     );
-    canvas.fill_rounded(cap, 4.0 * s, keycap_bg());
-    let edge = Stroke {
-        width: s.max(1.0),
-        color: keycap_edge(),
-        dash: cf_render::LineDash::Solid,
-    };
-    // The key's lower edge is a little thicker, like a physical key.
-    canvas.stroke_line(
-        (cap.x + 3.0 * s, cap.bottom()),
-        (cap.right() - 3.0 * s, cap.bottom()),
-        &Stroke {
-            width: 2.0 * s,
-            ..edge
-        },
-    );
-    if let Some(block) = canvas.text_sized(letter, 11.5 * s, true) {
+    canvas.fill_rounded(cap, 4.0 * s, palette.ink);
+    if let Some(block) = canvas.text_sized(letter, 10.5 * s, true) {
         let x = cap.x + (cap.w - block.width) / 2.0;
         let y = cap.y + (cap.h - block.height) / 2.0;
-        canvas.draw_text(&block, x, y, white());
-    }
-    if let Some(block) = canvas.text(label) {
-        let x = cap.right() + 8.0 * s;
-        let y = rect.y + (rect.h - block.height) / 2.0;
-        canvas.draw_text(&block, x, y, white());
+        canvas.draw_text(&block, x, y, palette.surface);
     }
 }
 
-fn panel_bg() -> Color {
-    Color::rgba8(18, 18, 22, 235)
-}
-
-fn hover_bg() -> Color {
-    Color::rgba8(0x3A, 0x3A, 0x44, 0xFF)
-}
-
-fn active_bg() -> Color {
-    Color::rgba8(0x2F, 0x4F, 0x7A, 0xFF)
-}
-
-fn keycap_bg() -> Color {
-    Color::rgba8(0x4A, 0x4A, 0x56, 0xFF)
-}
-
-fn keycap_edge() -> Color {
-    Color::rgba8(0x22, 0x22, 0x28, 0xFF)
-}
-
-fn white() -> Color {
-    Color::rgba8(255, 255, 255, 255)
-}
-
-fn muted() -> Color {
-    Color::rgba8(0xC8, 0xC8, 0xD0, 0xFF)
+fn line(color: Color, s: f32) -> Stroke {
+    Stroke {
+        width: s.max(1.0),
+        color,
+        dash: cf_render::LineDash::Solid,
+    }
 }
 
 #[cfg(test)]

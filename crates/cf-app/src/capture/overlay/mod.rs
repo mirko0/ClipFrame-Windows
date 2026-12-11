@@ -51,6 +51,8 @@ pub struct OverlayOptions {
     pub confirm_with_enter: bool,
     /// Show the magnifier while selecting.
     pub show_loupe: bool,
+    /// Floating Islands or Studio Dock.
+    pub look: cf_core::config::Look,
 }
 
 pub struct Overlay {
@@ -205,6 +207,7 @@ impl Overlay {
             hint: hints::hint(mode, adjusting, self.selection.is_dragging()),
             mode,
             bar: (!self.selection.is_dragging()).then_some(self.options.show_loupe),
+            look: self.options.look,
         }
     }
 

@@ -1,6 +1,6 @@
 //! Creating and sizing the editor window.
 
-use cf_core::annotate::Tool;
+use cf_core::config::Look;
 use cf_core::geometry::Rect;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event_loop::ActiveEventLoop;
@@ -14,11 +14,12 @@ pub const MARGIN: f32 = 16.0;
 const MAX_SHARE: f32 = 0.9;
 
 /// Creates the (hidden) editor window on the monitor around `near`, sized to show an image
-/// of `image` pixels at 1:1 when it fits.
+/// of `image` pixels at 1:1 when it fits, with room for `look`'s controls.
 pub fn create(
     event_loop: &ActiveEventLoop,
     image: (u32, u32),
     near: Rect,
+    look: Look,
 ) -> anyhow::Result<Window> {
     let attributes = Window::default_attributes()
         .with_title("ClipFrame")
@@ -27,7 +28,7 @@ pub fn create(
     crate::window_icon::apply(&window);
     let work_area = work_area_near(near);
     let scale = scale_of(&window);
-    let size = window_size(image, scale, work_area);
+    let size = window_size(image, (look, scale), work_area);
     let _ = window.request_inner_size(size);
     #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)] // screen-sized
     let position = PhysicalPosition::new(
@@ -35,15 +36,8 @@ pub fn create(
         work_area.y + (work_area.height - size.height as i32) / 2,
     );
     window.set_outer_position(position);
-    let narrowest = toolbar::narrowest(scale);
-    let tallest = toolbar::height(
-        &toolbar::layout(scale, narrowest, Tool::Rect).buttons,
-        scale,
-    );
-    window.set_min_inner_size(Some(PhysicalSize::new(
-        to_px(narrowest),
-        to_px(tallest + (super::presetbar::HEIGHT + 120.0) * scale),
-    )));
+    let (narrowest, shortest) = toolbar::smallest(look, scale);
+    window.set_min_inner_size(Some(PhysicalSize::new(to_px(narrowest), to_px(shortest))));
     Ok(window)
 }
 
@@ -54,25 +48,29 @@ pub fn scale_of(window: &Window) -> f32 {
     scale
 }
 
-fn window_size(image: (u32, u32), scale: f32, work_area: Rect) -> PhysicalSize<u32> {
-    let chrome = 2.0 * MARGIN * scale;
+fn window_size(
+    image: (u32, u32),
+    (look, scale): (Look, f32),
+    work_area: Rect,
+) -> PhysicalSize<u32> {
+    let (left, top, right, bottom) = toolbar::insets(look, scale);
+    let margin = 2.0 * MARGIN * scale;
     #[allow(clippy::cast_precision_loss)] // image and screen sizes
     let (max_w, max_h) = (
         work_area.width as f32 * MAX_SHARE,
         work_area.height as f32 * MAX_SHARE,
     );
-    // Room for the toolbar on one row when the screen allows, else it wraps.
-    let floor = toolbar::full_width(scale)
-        .min(max_w)
-        .max(toolbar::narrowest(scale));
+    let (narrowest, shortest) = toolbar::smallest(look, scale);
+    // Room for the controls at full size when the screen allows.
+    let floor = toolbar::full_width(look, scale).min(max_w).max(narrowest);
     #[allow(clippy::cast_precision_loss)]
-    let width = (image.0 as f32 + chrome).max(floor).min(max_w.max(floor));
-    let bar = toolbar::height(&toolbar::layout(scale, width, Tool::Rect).buttons, scale)
-        + super::presetbar::HEIGHT * scale;
+    let width = (image.0 as f32 + left + right + margin)
+        .max(floor)
+        .min(max_w.max(floor));
     #[allow(clippy::cast_precision_loss)]
-    let height = (image.1 as f32 + chrome + bar)
-        .max(300.0 * scale)
-        .min(max_h);
+    let height = (image.1 as f32 + top + bottom + margin)
+        .max(shortest)
+        .min(max_h.max(shortest));
     PhysicalSize::new(to_px(width), to_px(height))
 }
 
@@ -96,12 +94,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn small_images_get_room_for_the_toolbar_and_large_ones_are_capped() {
+    fn small_images_get_room_for_the_controls_and_large_ones_are_capped() {
         let work = Rect::new(0, 0, 2000, 1000);
-        let small = window_size((100, 50), 1.0, work);
-        assert!(small.width >= to_px(toolbar::full_width(1.0)));
-        assert_eq!(small.height, 300);
-        let large = window_size((5000, 5000), 1.0, work);
-        assert_eq!((large.width, large.height), (1800, 900));
+        for look in Look::ALL {
+            let small = window_size((100, 50), (look, 1.0), work);
+            assert!(small.width >= to_px(toolbar::full_width(look, 1.0)));
+            assert_eq!(small.height, to_px(toolbar::smallest(look, 1.0).1));
+            let large = window_size((5000, 5000), (look, 1.0), work);
+            assert_eq!((large.width, large.height), (1800, 900));
+        }
     }
 }

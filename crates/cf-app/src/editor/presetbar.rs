@@ -7,7 +7,7 @@ use cf_core::annotate::{Annotation, Shape, Style, Tool, Vec2};
 use cf_render::{Canvas, Color, RectF};
 
 use super::render;
-use super::skin::Palette;
+use crate::skin::Palette;
 
 /// Row height at 100 % scaling (Studio's presets strip).
 pub const HEIGHT: f32 = 40.0;

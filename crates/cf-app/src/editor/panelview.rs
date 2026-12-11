@@ -5,7 +5,7 @@ use cf_render::{Canvas, Color, LineDash, RectF, Stroke};
 
 use super::panel::{Flag, Item, Label, Placed, Slider, choice_options, selected, slider_range};
 use super::render;
-use super::skin::Palette;
+use crate::skin::Palette;
 
 /// Where and how to draw: the canvas, the look's colours and the UI scale.
 pub struct Pen<'a, 'c> {

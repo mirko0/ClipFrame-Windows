@@ -4,7 +4,7 @@
 use cf_core::annotate::Area;
 use cf_render::{Canvas, RectF};
 
-use super::skin::Palette;
+use crate::skin::Palette;
 
 const PAD: f32 = 8.0;
 const GAP: f32 = 6.0;

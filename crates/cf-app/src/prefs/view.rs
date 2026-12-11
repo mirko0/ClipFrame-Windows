@@ -1,10 +1,14 @@
 //! Layout, hit-testing and drawing of the settings window (window pixels).
 
+use std::cell::Cell;
+
+use cf_core::config::Look;
 use cf_render::{Canvas, Color, RectF};
 
 use super::home::{self, HomeButton};
 use super::model::{HOME, Kind, Page, Value};
 use super::widgets;
+use crate::skin::Palette;
 
 /// Window size at 100 % scaling.
 pub const WIDTH: f32 = 880.0;
@@ -164,32 +168,87 @@ pub struct RowLook<'a> {
     pub hovered: bool,
 }
 
+thread_local! {
+    /// The look the settings window is drawn in; set before each frame.
+    static LOOK: Cell<Look> = const { Cell::new(Look::Islands) };
+}
+
+/// Draws the following frames in `look` (Floating Islands is light, Studio Dock dark).
+pub fn use_look(look: Look) {
+    LOOK.with(|cell| cell.set(look));
+}
+
+fn palette() -> Palette {
+    Palette::of(LOOK.with(Cell::get))
+}
+
+/// Behind the page.
 pub fn background() -> Color {
-    Color::rgba8(0x1E, 0x1E, 0x24, 0xFF)
+    palette().canvas
 }
 
 fn panel() -> Color {
-    Color::rgba8(0x26, 0x26, 0x2C, 0xFF)
+    palette().surface
 }
 
+/// Boxes: choices, text fields, buttons, thumbnails.
 pub fn field() -> Color {
-    Color::rgba8(0x30, 0x30, 0x38, 0xFF)
+    let p = palette();
+    match LOOK.with(Cell::get) {
+        Look::Islands => p.surface,
+        Look::Studio => p.raised,
+    }
 }
 
 pub fn field_hover() -> Color {
-    Color::rgba8(0x3A, 0x3A, 0x44, 0xFF)
+    let p = palette();
+    match LOOK.with(Cell::get) {
+        Look::Islands => p.hover,
+        Look::Studio => p.line,
+    }
+}
+
+/// An off switch's track.
+pub fn track() -> Color {
+    palette().line
 }
 
 pub fn ink() -> Color {
-    Color::rgba8(0xE6, 0xE6, 0xE6, 0xFF)
+    palette().ink
 }
 
 pub fn muted() -> Color {
-    Color::rgba8(0x9A, 0x9A, 0xA6, 0xFF)
+    palette().muted
 }
 
 pub fn accent() -> Color {
-    Color::rgba8(0x4F, 0xA3, 0xFF, 0xFF)
+    palette().accent
+}
+
+/// Text and knobs on [`accent`].
+pub fn accent_ink() -> Color {
+    palette().accent_ink
+}
+
+fn accent_hover() -> Color {
+    let p = palette();
+    match LOOK.with(Cell::get) {
+        Look::Islands => p.soft_ink,
+        Look::Studio => mix(p.accent, Color::rgba8(0xFF, 0xFF, 0xFF, 0xFF), 0.18),
+    }
+}
+
+fn selected() -> Color {
+    palette().soft
+}
+
+fn mix(a: Color, b: Color, t: f32) -> Color {
+    Color {
+        r: a.r + (b.r - a.r) * t,
+        g: a.g + (b.g - a.g) * t,
+        b: a.b + (b.b - a.b) * t,
+        a: a.a + (b.a - a.a) * t,
+    }
 }
 
 /// The sidebar (settings mode).
@@ -207,7 +266,7 @@ pub fn sidebar(
             continue;
         };
         if index == current {
-            canvas.fill_rounded(*rect, 6.0 * s, Color::rgba8(0x2F, 0x4F, 0x7A, 0xFF));
+            canvas.fill_rounded(*rect, 6.0 * s, selected());
         } else if hover == Some(*target) {
             canvas.fill_rounded(*rect, 6.0 * s, field_hover());
         }
@@ -305,16 +364,12 @@ pub fn button(canvas: &Canvas<'_>, rect: RectF, text: &str, look: (bool, bool), 
     let (primary, hovered) = look;
     let fill = match (primary, hovered) {
         (true, false) => accent(),
-        (true, true) => Color::rgba8(0x6F, 0xB6, 0xFF, 0xFF),
+        (true, true) => accent_hover(),
         (false, false) => field(),
         (false, true) => field_hover(),
     };
     canvas.fill_rounded(rect, 8.0 * s, fill);
-    let color = if primary {
-        Color::rgba8(0x10, 0x14, 0x1C, 0xFF)
-    } else {
-        ink()
-    };
+    let color = if primary { accent_ink() } else { ink() };
     centered(canvas, text, rect, 14.0 * s, color);
 }
 

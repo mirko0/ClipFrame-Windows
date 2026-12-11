@@ -3,19 +3,20 @@
 use cf_render::{Canvas, Color, LineDash, RectF, Stroke};
 
 use super::model::{Kind, Value};
-use super::view::{RowLook, accent, centered, field, field_hover, ink, muted};
+use super::view::{RowLook, accent, accent_ink, centered, field, field_hover, ink, muted, track};
 
 pub fn toggle(canvas: &Canvas<'_>, control: RectF, on: bool, s: f32) {
     let (w, h) = (46.0 * s, 24.0 * s);
     let pill = RectF::new(control.right() - w, control.y + (control.h - h) / 2.0, w, h);
-    canvas.fill_rounded(pill, h / 2.0, if on { accent() } else { field_hover() });
+    canvas.fill_rounded(pill, h / 2.0, if on { accent() } else { track() });
     let knob = h - 8.0 * s;
     let x = if on {
         pill.right() - 4.0 * s - knob
     } else {
         pill.x + 4.0 * s
     };
-    canvas.fill_ellipse(RectF::new(x, pill.y + 4.0 * s, knob, knob), ink());
+    let knob_color = if on { accent_ink() } else { muted() };
+    canvas.fill_ellipse(RectF::new(x, pill.y + 4.0 * s, knob, knob), knob_color);
     let text = if on { "On" } else { "Off" };
     if let Some(block) = canvas.text_sized(text, 13.0 * s, false) {
         canvas.draw_text(

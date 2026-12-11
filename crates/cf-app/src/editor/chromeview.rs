@@ -9,8 +9,8 @@ use super::command::Command;
 use super::panel::{self, Section};
 use super::panelview::Pen;
 use super::presetbar;
-use super::skin::Palette;
 use super::toolbar::{self, ButtonLook};
+use crate::skin::Palette;
 
 impl Editor {
     /// Draws the preset chips, handles, floating bar and panel (window pixels).

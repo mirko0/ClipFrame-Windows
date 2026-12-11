@@ -18,6 +18,7 @@ mod modifiers;
 mod pin;
 mod prefs;
 mod settings;
+mod skin;
 mod tray;
 mod tray_icon_image;
 mod updates;

@@ -9,7 +9,7 @@ use cf_render::{Canvas, Color, RectF, Stroke};
 
 use super::command::Command;
 use super::render;
-use super::skin::Palette;
+use crate::skin::Palette;
 
 /// A tool: the tool, its short name and its tooltip.
 type ToolItem = (Tool, &'static str, &'static str);

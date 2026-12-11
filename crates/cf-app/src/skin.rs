@@ -1,5 +1,6 @@
-//! The colours of the two looks of the editor's controls. Layout differences live in
-//! `dock` (Floating Islands) and `rail` (Studio Dock); everything else is shared.
+//! The colours of the two looks (Floating Islands and Studio Dock), shared by the editor,
+//! the capture bar and Settings. The editor's layouts live in `editor::dock` and
+//! `editor::rail`; everything else is shared.
 
 use cf_core::config::Look;
 use cf_render::Color;

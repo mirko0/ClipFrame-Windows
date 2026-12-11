@@ -16,7 +16,6 @@ mod presetbar;
 mod rail;
 mod render;
 mod set;
-mod skin;
 mod smart;
 mod textframe;
 mod toolbar;
@@ -445,8 +444,8 @@ impl Editor {
         toolbar::layout(self.options.look, self.scale(), self.window_size(), tool)
     }
 
-    fn palette(&self) -> skin::Palette {
-        skin::Palette::of(self.options.look)
+    fn palette(&self) -> crate::skin::Palette {
+        crate::skin::Palette::of(self.options.look)
     }
 
     /// Shows a short note ("Copied to the clipboard") for a moment.

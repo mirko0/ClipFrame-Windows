@@ -4,9 +4,9 @@
 use cf_core::config::Look;
 use cf_render::Canvas;
 
-use super::skin::Palette;
 use super::toolbar::{self, Layout};
 use super::{Editor, rail, rect_of, render};
+use crate::skin::Palette;
 
 impl Editor {
     pub(super) fn paint(&self, canvas: &Canvas<'_>) {

@@ -42,6 +42,40 @@ pub struct Config {
     pub history: HistoryConfig,
     /// Automatic updates (installed copies only).
     pub updates: UpdatesConfig,
+    /// How the editor, capture bar and settings look.
+    pub appearance: AppearanceConfig,
+}
+
+/// How ClipFrame's windows look.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppearanceConfig {
+    /// The visual style of the editor, capture bar and settings.
+    pub look: Look,
+}
+
+/// A visual style. Both share every tool, shortcut and icon; only layout and colours differ.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Look {
+    /// Light and friendly: the capture on a soft canvas, tools in a labelled dock below it.
+    #[default]
+    Islands,
+    /// Dark and compact: tools in a rail on the left, options in a strip on top.
+    Studio,
+}
+
+impl Look {
+    /// Both looks, in the order Settings lists them.
+    pub const ALL: [Self; 2] = [Self::Islands, Self::Studio];
+
+    /// The name Settings shows.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Islands => "Floating Islands",
+            Self::Studio => "Studio Dock",
+        }
+    }
 }
 
 /// Automatic updates.
@@ -79,6 +113,7 @@ impl Default for Config {
             notifications: NotificationsConfig::default(),
             history: HistoryConfig::default(),
             updates: UpdatesConfig::default(),
+            appearance: AppearanceConfig::default(),
         }
     }
 }
@@ -328,6 +363,16 @@ mod tests {
         assert!(config.clipboard.copy_on_capture);
         assert!(!config.clipboard.update_on_edit);
         assert_eq!(config.hotkeys.capture, DEFAULT_CAPTURE_HOTKEY);
+    }
+
+    #[test]
+    fn the_look_defaults_to_islands_and_is_stored_by_name() {
+        assert_eq!(Config::default().appearance.look, Look::Islands);
+        let config: Config =
+            serde_json::from_str(r#"{ "appearance": { "look": "studio" } }"#).unwrap();
+        assert_eq!(config.appearance.look, Look::Studio);
+        let json = serde_json::to_string(&config).unwrap();
+        assert!(json.contains(r#""look":"studio""#), "{json}");
     }
 
     #[test]

@@ -174,13 +174,13 @@ impl Editor {
     /// The popover, drawn in window pixels.
     pub(super) fn paint_popover(&self, canvas: &Canvas<'_>) {
         if let (Some(popover), Some(placed)) = (&self.pick.popover, self.placed_popover()) {
-            popover::paint(
+            let palette = self.palette();
+            let pen = super::panelview::Pen {
                 canvas,
-                popover,
-                &placed,
-                self.pick.popover_hover,
-                self.scale(),
-            );
+                palette: &palette,
+                s: self.scale(),
+            };
+            popover::paint(&pen, popover, &placed, self.pick.popover_hover);
         }
     }
 

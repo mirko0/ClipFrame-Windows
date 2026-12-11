@@ -38,6 +38,7 @@ pub fn delivery(config: &Config, paths: &AppPaths) -> Delivery {
         naming: config.output.naming(),
         presets: config.editor.presets.clone(),
         recent_colors: config.editor.recent_colors.clone(),
+        look: config.appearance.look,
     };
     let history = (config.history.keep > 0).then(|| HistoryStore {
         dir: paths.history_dir.clone(),

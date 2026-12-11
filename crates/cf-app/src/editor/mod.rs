@@ -4,17 +4,19 @@
 mod chrome;
 mod chromeview;
 mod command;
+mod dock;
 mod export;
 mod frame;
-mod icons;
 mod marks;
 mod onimage;
 mod panel;
 mod panelview;
 mod popover;
 mod presetbar;
+mod rail;
 mod render;
 mod set;
+mod skin;
 mod smart;
 mod textframe;
 mod toolbar;
@@ -25,6 +27,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use cf_core::annotate::{Area, EditorState, Tool, Vec2};
+use cf_core::config::Look;
 use cf_core::geometry::Rect;
 use cf_core::image::Image;
 use cf_core::naming::{Naming, Source};
@@ -74,6 +77,8 @@ pub struct EditorOptions {
     pub presets: Vec<cf_core::annotate::presets::Preset>,
     /// Colours used lately, newest first.
     pub recent_colors: Vec<cf_core::annotate::Rgba>,
+    /// Floating Islands or Studio Dock.
+    pub look: Look,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,7 +140,8 @@ impl Editor {
         waker: Waker,
     ) -> anyhow::Result<Self> {
         let image = &capture.image;
-        let window = window::create(event_loop, (image.width(), image.height()), capture.region)?;
+        let size = (image.width(), image.height());
+        let window = window::create(event_loop, size, capture.region, options.look)?;
         let size = window.inner_size();
         let scale = window::scale_of(&window);
         let surface =
@@ -301,9 +307,10 @@ impl Editor {
                     return self.run(gpu, command);
                 }
                 let (zoom, at) = (self.view().zoom, self.to_image(p));
-                if p.1 >= self.toolbar_height() && self.text_handle_press(at, zoom) {
+                let free = !self.layout().covers(p);
+                if free && self.text_handle_press(at, zoom) {
                     self.input.drawing = true;
-                } else if p.1 >= self.toolbar_height() && !self.image_press(at, zoom) {
+                } else if free && !self.image_press(at, zoom) {
                     self.input.drawing = true;
                     self.state.pointer_down(self.to_image(p), 1.0 / zoom);
                 }
@@ -382,20 +389,17 @@ impl Editor {
     }
 
     /// Fits the shown part of the image (the crop, or all of it while cropping) into the
-    /// window below the toolbar.
+    /// space the controls leave.
     fn view(&self) -> View {
-        let s = self.scale();
-        let (win_w, win_h) = self.surface.size();
-        let margin = window::MARGIN * s;
-        let top = self.toolbar_height() + margin;
+        let margin = window::MARGIN * self.scale();
+        let area = self.layout().image.inflate(-margin);
         let shown = self.shown();
-        #[allow(clippy::cast_precision_loss)] // window sizes
-        let (area_w, area_h) = (win_w as f32 - 2.0 * margin, win_h as f32 - top - margin);
+        let (area_w, area_h) = (area.w.max(1.0), area.h.max(1.0));
         let (img_w, img_h) = (shown.width().max(1.0), shown.height().max(1.0));
         let zoom = (area_w / img_w).min(area_h / img_h).clamp(0.05, 1.0);
         let offset = (
-            margin + (area_w - img_w * zoom).max(0.0) / 2.0 - shown.min.x * zoom,
-            top + (area_h - img_h * zoom).max(0.0) / 2.0 - shown.min.y * zoom,
+            area.x + (area_w - img_w * zoom).max(0.0) / 2.0 - shown.min.x * zoom,
+            area.y + (area_h - img_h * zoom).max(0.0) / 2.0 - shown.min.y * zoom,
         );
         View { zoom, offset }
     }
@@ -438,10 +442,14 @@ impl Editor {
 
     fn layout(&self) -> toolbar::Layout {
         let tool = self.state.options_tool();
-        toolbar::layout(self.scale(), self.window_size().0, tool)
+        toolbar::layout(self.options.look, self.scale(), self.window_size(), tool)
     }
 
-    /// Shows a short message in the toolbar.
+    fn palette(&self) -> skin::Palette {
+        skin::Palette::of(self.options.look)
+    }
+
+    /// Shows a short note ("Copied to the clipboard") for a moment.
     fn say(&mut self, text: impl Into<String>) {
         self.status = Some((text.into(), Instant::now()));
         self.window.request_redraw();
@@ -451,11 +459,6 @@ impl Editor {
     fn window_size(&self) -> (f32, f32) {
         let (w, h) = self.surface.size();
         (w as f32, h as f32)
-    }
-
-    /// The toolbar and the presets row.
-    fn toolbar_height(&self) -> f32 {
-        self.chrome_height()
     }
 
     fn scale(&self) -> f32 {

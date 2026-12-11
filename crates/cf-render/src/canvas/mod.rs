@@ -13,7 +13,10 @@ use crate::kit::Kit;
 use crate::{Gpu, GpuImage};
 
 mod effects;
+mod icons;
 mod shapes;
+
+pub(crate) use icons::IconCache;
 
 pub use shapes::{LineDash, Stroke};
 
@@ -32,13 +35,13 @@ pub struct Color {
 
 impl Color {
     /// From 8-bit channels.
-    pub fn rgba8(r: u8, g: u8, b: u8, a: u8) -> Self {
-        let unit = |v: u8| f32::from(v) / 255.0;
+    #[allow(clippy::cast_lossless)] // `f32::from` is not const; u8 → f32 is exact
+    pub const fn rgba8(r: u8, g: u8, b: u8, a: u8) -> Self {
         Self {
-            r: unit(r),
-            g: unit(g),
-            b: unit(b),
-            a: unit(a),
+            r: r as f32 / 255.0,
+            g: g as f32 / 255.0,
+            b: b as f32 / 255.0,
+            a: a as f32 / 255.0,
         }
     }
 

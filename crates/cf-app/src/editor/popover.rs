@@ -2,9 +2,9 @@
 //! barcode — with a short preview and a few buttons (window pixels).
 
 use cf_core::annotate::Area;
-use cf_render::{Canvas, Color, RectF};
+use cf_render::{Canvas, RectF};
 
-use super::icons::ink;
+use super::skin::Palette;
 
 const PAD: f32 = 8.0;
 const GAP: f32 = 6.0;
@@ -86,31 +86,37 @@ pub fn contains(placed: &Placed, (x, y): (f32, f32)) -> bool {
 }
 
 pub fn paint(
-    canvas: &Canvas<'_>,
+    pen: &super::panelview::Pen<'_, '_>,
     popover: &Popover,
     placed: &Placed,
     hover: Option<usize>,
-    s: f32,
 ) {
-    canvas.fill_rounded(placed.panel, 8.0 * s, Color::rgba8(0x26, 0x26, 0x2C, 0xF5));
+    let (canvas, palette, s): (&Canvas<'_>, &Palette, f32) = (pen.canvas, pen.palette, pen.s);
+    canvas.fill_rounded(placed.panel, 10.0 * s, palette.surface);
+    let edge = cf_render::Stroke {
+        width: s.max(1.0),
+        color: palette.line,
+        dash: cf_render::LineDash::Solid,
+    };
+    canvas.stroke_rounded(placed.panel, 10.0 * s, &edge);
     let title = shorten(&popover.title);
     if let Some(block) = canvas.text_sized(&title, 12.5 * s, false) {
         let (x, y) = (placed.panel.x + PAD * s, placed.panel.y + PAD * s);
         canvas.push_clip(RectF::new(x, y, placed.panel.w - 2.0 * PAD * s, TITLE * s));
-        canvas.draw_text(&block, x, y, Color::rgba8(0xA0, 0xA0, 0xAA, 0xFF));
+        canvas.draw_text(&block, x, y, palette.muted);
         canvas.pop_clip();
     }
     for (index, ((label, _), rect)) in popover.actions.iter().zip(&placed.buttons).enumerate() {
         let fill = if hover == Some(index) {
-            Color::rgba8(0x4A, 0x4A, 0x56, 0xFF)
+            palette.hover
         } else {
-            Color::rgba8(0x3A, 0x3A, 0x44, 0xFF)
+            palette.raised
         };
         canvas.fill_rounded(*rect, 6.0 * s, fill);
         if let Some(block) = canvas.text(label) {
             let x = rect.x + (rect.w - block.width) / 2.0;
             let y = rect.y + (rect.h - block.height) / 2.0;
-            canvas.draw_text(&block, x, y, ink());
+            canvas.draw_text(&block, x, y, palette.ink);
         }
     }
 }

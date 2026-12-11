@@ -46,9 +46,9 @@ pub fn document(
         region_effect(canvas, backdrop.base, item);
     }
     spotlight(canvas, backdrop, &items);
-    for (item, step) in &items {
+    for (index, (item, step)) in items.iter().enumerate() {
         if let Shape::Magnify { .. } = item.shape {
-            magnify(canvas, backdrop.base, item);
+            magnify(canvas, backdrop.base, item, &items[..index]);
         } else {
             annotation(canvas, item, *step);
         }
@@ -116,8 +116,14 @@ fn spotlight(canvas: &Canvas<'_>, backdrop: &Backdrop<'_>, items: &[(&Annotation
     );
 }
 
-/// A magnified copy of the source area, framed, plus a thin frame around the source.
-fn magnify(canvas: &Canvas<'_>, base: &GpuImage, item: &Annotation) {
+/// A magnified copy of the source area (image and the annotations `below` it), framed,
+/// plus a thin frame around the source.
+fn magnify(
+    canvas: &Canvas<'_>,
+    base: &GpuImage,
+    item: &Annotation,
+    below: &[(&Annotation, usize)],
+) {
     let Shape::Magnify { a, b, at } = item.shape else {
         return;
     };
@@ -129,7 +135,7 @@ fn magnify(canvas: &Canvas<'_>, base: &GpuImage, item: &Annotation) {
     if !source.is_positive() {
         return;
     }
-    canvas.draw_image(base, inset, Some(source), false);
+    zoomed(canvas, base, (source, inset), below);
     let style = &item.style;
     let frame = Stroke {
         width: style.width,
@@ -142,6 +148,36 @@ fn magnify(canvas: &Canvas<'_>, base: &GpuImage, item: &Annotation) {
         ..frame
     };
     canvas.stroke_rect(source, &thin);
+}
+
+/// Redraws the image and the annotations `below` with `source` mapped onto `inset`.
+fn zoomed(
+    canvas: &Canvas<'_>,
+    base: &GpuImage,
+    (source, inset): (RectF, RectF),
+    below: &[(&Annotation, usize)],
+) {
+    let zoom = inset.w / source.w;
+    let (scale, offset) = canvas.transform();
+    canvas.push_clip(inset);
+    canvas.set_transform(
+        scale * zoom,
+        (
+            offset.0 + (inset.x - source.x * zoom) * scale,
+            offset.1 + (inset.y - source.y * zoom) * scale,
+        ),
+    );
+    canvas.draw_image(base, image_rect(base), None, false);
+    for (item, _) in below {
+        region_effect(canvas, base, item);
+    }
+    for (item, step) in below {
+        if !matches!(item.shape, Shape::Magnify { .. }) {
+            annotation(canvas, item, *step);
+        }
+    }
+    canvas.set_transform(scale, offset);
+    canvas.pop_clip();
 }
 
 #[allow(clippy::cast_precision_loss)] // image sizes

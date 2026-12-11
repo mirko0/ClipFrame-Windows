@@ -148,7 +148,13 @@ fn chip_frame(
 
 /// A small sample of `tool`'s shape drawn in `style` inside `area`.
 fn preview(canvas: &Canvas<'_>, area: RectF, tool: Tool, style: Style, s: f32) {
-    canvas.fill_rounded(area, 4.0 * s, Color::rgba8(0x3A, 0x3F, 0x4F, 0xFF));
+    // A marker darkens what is under it, so it shows its colour only on paper.
+    let ground = if tool == Tool::Highlighter {
+        Color::rgba8(0xF4, 0xF5, 0xF8, 0xFF)
+    } else {
+        Color::rgba8(0x3A, 0x3F, 0x4F, 0xFF)
+    };
+    canvas.fill_rounded(area, 4.0 * s, ground);
     let Some((shape, style)) = sample(area, tool, style, s) else {
         return;
     };

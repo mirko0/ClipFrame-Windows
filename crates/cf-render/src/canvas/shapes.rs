@@ -52,6 +52,14 @@ impl Canvas<'_> {
         unsafe { self.dc.SetTransform(&raw const matrix) };
     }
 
+    /// The current mapping as `(scale, offset)`; see [`Self::set_transform`].
+    pub fn transform(&self) -> (f32, (f32, f32)) {
+        let mut matrix = Matrix3x2::default();
+        // SAFETY: see above; `matrix` is a valid out pointer for the call.
+        unsafe { self.dc.GetTransform(&raw mut matrix) };
+        (matrix.M11, (matrix.M31, matrix.M32))
+    }
+
     /// Back to plain pixel coordinates.
     pub fn reset_transform(&self) {
         self.set_transform(1.0, (0.0, 0.0));

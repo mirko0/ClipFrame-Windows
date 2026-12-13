@@ -286,6 +286,6 @@ mod tests {
         assert_eq!(zooms[0].end, 6_000 + TAIL_MS);
         assert_eq!(zooms[0].target, ZoomTarget::Point { x: 110.0, y: 105.0 });
         assert_eq!(zooms[1].target, ZoomTarget::Cursor);
-        assert!(suggest(&timeline(), 30_000).is_empty());
+        assert_eq!(suggest(&timeline(), 30_000), []);
     }
 }

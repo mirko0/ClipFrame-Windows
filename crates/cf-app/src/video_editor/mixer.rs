@@ -92,7 +92,13 @@ impl Source {
         out.resize(frames * CHANNELS, 0.0);
         let first = usize::try_from(from.saturating_sub(self.start)).unwrap_or(usize::MAX);
         let skip = usize::try_from(self.start.saturating_sub(from)).unwrap_or(0);
-        for (i, slot) in out.chunks_exact_mut(CHANNELS).enumerate().skip(skip) {
+        for (i, slot) in out
+            .as_chunks_mut::<CHANNELS>()
+            .0
+            .iter_mut()
+            .enumerate()
+            .skip(skip)
+        {
             let at = (first + i - skip) * CHANNELS;
             if let Some(sample) = self.buf.get(at..at + CHANNELS) {
                 slot.copy_from_slice(sample);

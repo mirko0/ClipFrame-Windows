@@ -213,7 +213,7 @@ pub(crate) fn copy_rows(
         let Some(line) = line else { return false };
         out.extend_from_slice(line);
     }
-    for pixel in out.chunks_exact_mut(4) {
+    for pixel in out.as_chunks_mut::<4>().0 {
         pixel[3] = 255;
     }
     true

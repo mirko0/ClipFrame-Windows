@@ -158,7 +158,7 @@ fn crop_rgba(bgra: &[u8], width: usize, [left, top, w, h]: [u16; 4]) -> Vec<u8> 
     let mut out = Vec::with_capacity(w * h * 4);
     for y in top..top + h {
         let start = (y * width + left) * 4;
-        for px in bgra[start..start + w * 4].chunks_exact(4) {
+        for px in bgra[start..start + w * 4].as_chunks::<4>().0 {
             out.extend_from_slice(&[px[2], px[1], px[0], 255]);
         }
     }

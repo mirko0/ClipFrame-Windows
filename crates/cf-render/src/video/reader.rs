@@ -258,8 +258,10 @@ fn append_floats(sample: &IMFSample, out: &mut Vec<f32>) -> Result<(), GpuError>
         let bytes = unsafe { std::slice::from_raw_parts(data.cast_const(), length as usize) };
         out.extend(
             bytes
-                .chunks_exact(4)
-                .map(|b| <[u8; 4]>::try_from(b).map_or(0.0, f32::from_ne_bytes)),
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_ne_bytes(*b)),
         );
     }
     // SAFETY: paired with the successful Lock above.
@@ -320,8 +322,8 @@ mod tests {
             Mp4Writer::create(&path, Some((&device, spec)), None, Container::Plain).unwrap();
         let mut pixels = vec![0u8; 320 * 240 * 4];
         for i in 0u8..30 {
-            for pixel in pixels.chunks_exact_mut(4) {
-                pixel.copy_from_slice(&[i * 8, 0, 255 - i * 8, 255]);
+            for pixel in pixels.as_chunks_mut::<4>().0 {
+                *pixel = [i * 8, 0, 255 - i * 8, 255];
             }
             let time = i64::from(i) * 10_000_000 / 30;
             writer.write_pixels(&pixels, 320 * 4, time).unwrap();

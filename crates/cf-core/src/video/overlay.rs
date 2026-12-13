@@ -150,7 +150,7 @@ mod tests {
         assert!((chips[1].opacity - 1.0).abs() < f32::EPSILON);
         let late = key_chips(&presses, 1_500);
         assert!(late[0].opacity < 1.0);
-        assert!(key_chips(&presses, 5_000).is_empty());
+        assert_eq!(key_chips(&presses, 5_000), []);
     }
 
     #[test]

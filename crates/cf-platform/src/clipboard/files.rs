@@ -87,8 +87,10 @@ mod tests {
     fn paths_are_nul_separated_and_the_list_double_nul_terminated() {
         let bytes = drop_files_bytes(&[utf16(r"C:\a.mp4"), utf16(r"D:\é.png")]);
         let list: Vec<u16> = bytes[20..]
-            .chunks_exact(2)
-            .map(|b| u16::from_le_bytes([b[0], b[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|b| u16::from_le_bytes(*b))
             .collect();
         let expected: Vec<u16> =
             [utf16(r"C:\a.mp4"), vec![0], utf16(r"D:\é.png"), vec![0, 0]].concat();

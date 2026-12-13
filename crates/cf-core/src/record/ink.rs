@@ -40,8 +40,8 @@ impl Ink {
     /// Fills everything with black at `alpha` (1 makes a window catch clicks everywhere
     /// while staying invisible).
     pub fn clear(&mut self, alpha: u8) {
-        for px in self.pixels.chunks_exact_mut(4) {
-            px.copy_from_slice(&[0, 0, 0, alpha]);
+        for px in self.pixels.as_chunks_mut::<4>().0 {
+            *px = [0, 0, 0, alpha];
         }
     }
 
@@ -166,7 +166,13 @@ mod tests {
     fn clearing_leaves_a_faint_background() {
         let mut ink = Ink::new(3, 3);
         ink.clear(1);
-        assert!(ink.pixels().chunks_exact(4).all(|p| p == [0, 0, 0, 1]));
+        assert!(
+            ink.pixels()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|p| *p == [0, 0, 0, 1])
+        );
         ink.segment((-50.0, -50.0), (-40.0, -40.0), pen(3.0, 0, 1.0)); // off the buffer
     }
 }

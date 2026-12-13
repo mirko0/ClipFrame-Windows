@@ -90,7 +90,7 @@ impl Peaks {
 
     /// Adds samples.
     pub fn push(&mut self, samples: &[f32]) {
-        for frame in samples.chunks_exact(CHANNELS) {
+        for frame in samples.as_chunks::<CHANNELS>().0 {
             let level = frame.iter().fold(0.0_f32, |m, s| m.max(s.abs()));
             self.current = self.current.max(level);
             self.frames += 1;

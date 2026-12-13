@@ -20,6 +20,7 @@ cf-render = { path = "crates/cf-render" }
 # external
 anyhow = "1"
 dirs = "7"
+gif = { version = "0.14", default-features = false, features = ["std", "color_quant"] }
 global-hotkey = "0.10"
 png = "0.18"
 proptest = "1"

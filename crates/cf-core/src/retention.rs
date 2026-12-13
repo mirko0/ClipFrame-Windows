@@ -1,23 +1,63 @@
 //! Automatic clean-up of old captures: which files may be deleted.
 //!
-//! Only images are ever deleted, and only those ClipFrame saved: every file in its own
-//! default captures folder (and the monthly subfolders in it), plus files it recorded in its
-//! ledger of saved paths (for a folder the user chose, which may hold other pictures).
+//! Only captures are ever deleted (images, recorded videos and GIFs), and only those
+//! ClipFrame saved: every such file in its own default captures folder (and the monthly
+//! subfolders in it), plus files it recorded in its ledger of saved paths (for a folder the
+//! user chose, which may hold other pictures).
+//!
+//! A recording's project folder (`<name>.cfrec`) counts as one capture: when it expires it
+//! is deleted whole, together with the exports listed in its `exports.txt`.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 /// File extensions ClipFrame saves.
 const IMAGE_EXTENSIONS: [&str; 5] = ["png", "jpg", "jpeg", "webp", "bmp"];
+/// Video extensions ClipFrame saves.
+const VIDEO_EXTENSIONS: [&str; 2] = ["mp4", "gif"];
+/// Extension of a recording's project folder.
+pub const PROJECT_EXTENSION: &str = "cfrec";
+/// File in a project folder listing the files exported from it, one path per line.
+pub const EXPORTS_FILE: &str = "exports.txt";
 
 /// Seconds in a day.
 const DAY: u64 = 24 * 60 * 60;
 
 /// Whether `path` is an image ClipFrame could have saved.
 pub fn is_image(path: &Path) -> bool {
+    has_extension(path, &IMAGE_EXTENSIONS)
+}
+
+/// Whether `path` is a video or GIF ClipFrame could have saved.
+pub fn is_video(path: &Path) -> bool {
+    has_extension(path, &VIDEO_EXTENSIONS)
+}
+
+/// Whether `path` is any capture ClipFrame saves (image, video or GIF).
+pub fn is_capture(path: &Path) -> bool {
+    is_image(path) || is_video(path)
+}
+
+/// Whether `path` names a recording's project folder.
+pub fn is_project(path: &Path) -> bool {
+    has_extension(path, &[PROJECT_EXTENSION])
+}
+
+fn has_extension(path: &Path, extensions: &[&str]) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
-        .is_some_and(|e| IMAGE_EXTENSIONS.iter().any(|x| x.eq_ignore_ascii_case(e)))
+        .is_some_and(|e| extensions.iter().any(|x| x.eq_ignore_ascii_case(e)))
+}
+
+/// The exports listed in a project's [`EXPORTS_FILE`] that may be deleted with it (only
+/// videos and GIFs; blank lines and anything else are skipped).
+pub fn parse_exports(text: &str) -> Vec<PathBuf> {
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(PathBuf::from)
+        .filter(|p| is_video(p))
+        .collect()
 }
 
 /// Whether a file last modified at `modified` is older than `days` at `now`. `days == 0`
@@ -62,6 +102,24 @@ mod tests {
         assert!(is_image(Path::new("b.jpeg")));
         assert!(!is_image(Path::new("notes.txt")));
         assert!(!is_image(Path::new("folder")));
+    }
+
+    #[test]
+    fn videos_and_projects_are_recognised() {
+        assert!(is_video(Path::new("a.MP4")) && is_video(Path::new("b.gif")));
+        assert!(is_capture(Path::new("a.mp4")) && is_capture(Path::new("a.png")));
+        assert!(!is_capture(Path::new("a.txt")));
+        assert!(is_project(Path::new(r"C:\x\.clipframe\Rec 1.cfrec")));
+        assert!(!is_project(Path::new("Rec 1.mp4")));
+    }
+
+    #[test]
+    fn exports_list_only_videos() {
+        let list = parse_exports("C:\\a.mp4\n\n  C:\\b.gif \nC:\\Windows\\notepad.exe\n");
+        assert_eq!(
+            list,
+            vec![PathBuf::from("C:\\a.mp4"), PathBuf::from("C:\\b.gif")]
+        );
     }
 
     #[test]

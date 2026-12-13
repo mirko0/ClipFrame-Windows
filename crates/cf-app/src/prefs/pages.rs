@@ -7,7 +7,7 @@ const fn row(field: Field, label: &'static str, hint: &'static str) -> Row {
 }
 
 /// The main window's pages (shown with a sidebar): home, then the settings.
-pub const SETTINGS: [Page; 8] = [
+pub const SETTINGS: [Page; 9] = [
     Page {
         title: "Home",
         intro: "Press {hotkey} anywhere to capture.",
@@ -150,6 +150,38 @@ pub const SETTINGS: [Page; 8] = [
                 "Smaller files (HEVC)",
                 "Not every player accepts it. H.264 is used if this PC can't encode it.",
             ),
+        ],
+    },
+    Page {
+        title: "Overlays",
+        intro: "Recorded beside the video; each can be changed or hidden in the editor.",
+        rows: &[
+            row(
+                Field::Recording(RecordField::ShowClicks),
+                "Show clicks",
+                "A ripple where the mouse was clicked.",
+            ),
+            row(
+                Field::Recording(RecordField::Keys),
+                "Show keys",
+                "Password fields are never logged.",
+            ),
+            row(
+                Field::Recording(RecordField::DrawHotkey),
+                "Draw shortcut",
+                "Draw on the screen while recording. Esc stops drawing.",
+            ),
+            row(
+                Field::Recording(RecordField::DrawingFade),
+                "Drawings fade",
+                "",
+            ),
+            row(
+                Field::Recording(RecordField::Webcam),
+                "Record the webcam",
+                "Shown as a bubble you can drag; kept as its own video.",
+            ),
+            row(Field::Recording(RecordField::Camera), "Camera", ""),
         ],
     },
     Page {

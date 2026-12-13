@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::hotkey::{Hotkey, Key, Modifiers};
+use crate::record::keys::KeysMode;
 
 const ALT_SHIFT: Modifiers = Modifiers {
     ctrl: false,
@@ -15,6 +16,8 @@ const ALT_SHIFT: Modifiers = Modifiers {
 pub const DEFAULT_RECORD_HOTKEY: Hotkey = Hotkey::const_new(ALT_SHIFT, Key::Letter('R'));
 /// `Alt+Shift+P`: pause or resume (only registered while recording).
 pub const DEFAULT_PAUSE_HOTKEY: Hotkey = Hotkey::const_new(ALT_SHIFT, Key::Letter('P'));
+/// `Alt+Shift+D`: draw on screen or stop drawing (only registered while recording).
+pub const DEFAULT_DRAW_HOTKEY: Hotkey = Hotkey::const_new(ALT_SHIFT, Key::Letter('D'));
 
 /// Frames per second.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -86,6 +89,45 @@ pub struct RecordingConfig {
     pub hotkey: Option<Hotkey>,
     /// Pause or resume while recording.
     pub pause_hotkey: Option<Hotkey>,
+    /// Start or stop drawing on screen while recording.
+    pub draw_hotkey: Option<Hotkey>,
+    /// Layers recorded beside the video (clicks, keys, webcam, drawings).
+    pub overlays: OverlayConfig,
+}
+
+/// What is recorded beside the screen, for the editor to draw on top of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OverlayConfig {
+    /// Show mouse clicks as ripples.
+    pub show_clicks: bool,
+    /// Which key presses are logged and shown.
+    pub keys: KeysMode,
+    /// Record the webcam in a round bubble.
+    pub webcam: bool,
+    /// Camera id; `None` uses the first camera.
+    pub camera: Option<String>,
+    /// Seconds a drawing stays before it fades; 0 keeps drawings.
+    pub drawing_fade_secs: u8,
+}
+
+impl Default for OverlayConfig {
+    fn default() -> Self {
+        Self {
+            show_clicks: true,
+            keys: KeysMode::Shortcuts,
+            webcam: false,
+            camera: None,
+            drawing_fade_secs: 3,
+        }
+    }
+}
+
+impl OverlayConfig {
+    /// How long drawings stay, in milliseconds (0: they stay).
+    pub fn drawing_fade_ms(&self) -> u64 {
+        u64::from(self.drawing_fade_secs) * 1000
+    }
 }
 
 impl Default for RecordingConfig {
@@ -102,6 +144,8 @@ impl Default for RecordingConfig {
             after_stop: AfterRecording::default(),
             hotkey: Some(DEFAULT_RECORD_HOTKEY),
             pause_hotkey: Some(DEFAULT_PAUSE_HOTKEY),
+            draw_hotkey: Some(DEFAULT_DRAW_HOTKEY),
+            overlays: OverlayConfig::default(),
         }
     }
 }

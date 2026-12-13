@@ -3,6 +3,8 @@
 
 pub mod audio;
 mod clock;
+pub mod collect;
+pub mod ink;
 pub mod keys;
 mod pacer;
 mod region;
@@ -44,6 +46,8 @@ pub enum RecorderCommand {
     TogglePause,
     /// Stop and throw the recording away.
     Cancel,
+    /// Start or end drawing on screen.
+    ToggleDraw,
 }
 
 impl RecorderCommand {
@@ -53,6 +57,7 @@ impl RecorderCommand {
             Self::Stop => 1,
             Self::TogglePause => 2,
             Self::Cancel => 3,
+            Self::ToggleDraw => 4,
         }
     }
 
@@ -62,6 +67,7 @@ impl RecorderCommand {
             1 => Some(Self::Stop),
             2 => Some(Self::TogglePause),
             3 => Some(Self::Cancel),
+            4 => Some(Self::ToggleDraw),
             _ => None,
         }
     }
@@ -86,6 +92,7 @@ mod tests {
             RecorderCommand::Stop,
             RecorderCommand::TogglePause,
             RecorderCommand::Cancel,
+            RecorderCommand::ToggleDraw,
         ] {
             assert_eq!(RecorderCommand::from_code(command.code()), Some(command));
         }

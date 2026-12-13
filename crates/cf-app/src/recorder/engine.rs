@@ -99,6 +99,22 @@ impl Control {
             .position(time)
     }
 
+    /// Recorded time so far, in milliseconds.
+    pub fn now_ms(&self) -> u64 {
+        u64::try_from(self.elapsed().0.as_millis()).unwrap_or(u64::MAX)
+    }
+
+    /// Where the recording was paused, in milliseconds of the recording.
+    pub fn pauses_ms(&self) -> Vec<u64> {
+        let clock = self.clock.lock().unwrap_or_else(PoisonError::into_inner);
+        clock.as_ref().map_or_else(Vec::new, |c| {
+            c.pause_positions()
+                .into_iter()
+                .map(cf_core::record::collect::ticks_to_ms)
+                .collect()
+        })
+    }
+
     /// Whether the recording was asked to stop.
     pub fn stopped(&self) -> bool {
         self.stop.load(Ordering::Acquire)

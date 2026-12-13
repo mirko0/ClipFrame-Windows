@@ -18,6 +18,8 @@ pub struct AppState {
     pub last_region: Option<Rect>,
     /// Whether the first-run setup has been shown.
     pub onboarded: bool,
+    /// A recording project (`….cfrec` folder) the helper should open in the video editor.
+    pub pending_video: Option<std::path::PathBuf>,
 }
 
 impl AppState {
@@ -55,6 +57,7 @@ mod tests {
         let state = AppState {
             last_region: Some(Rect::new(-1920, 10, 300, 200)),
             onboarded: true,
+            pending_video: Some("C:\\x\\a.cfrec".into()),
         };
 
         state.save(&path).unwrap();

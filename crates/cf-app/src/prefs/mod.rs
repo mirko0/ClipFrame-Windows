@@ -94,6 +94,7 @@ impl PrefsWindow {
             startup: cf_platform::startup::is_enabled(),
             default_dir: paths.default_captures_dir.clone(),
             microphones: recording::connected_microphones(),
+            cameras: recording::connected_cameras(),
         };
         let captures_dir = config.output.captures_dir(&paths.default_captures_dir);
         let prefs = Self {

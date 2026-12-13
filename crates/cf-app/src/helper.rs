@@ -142,6 +142,12 @@ impl Helper {
                 self.open_prefs(event_loop, Mode::Settings, prefs::FIRST_SETTINGS);
             }
             CaptureRequest::Onboarding => self.open_prefs(event_loop, Mode::Setup, 0),
+            CaptureRequest::OpenVideo => self.open_video(event_loop),
+            CaptureRequest::OpenRecent(index) if self.recent_video(index).is_some() => {
+                if let Some(project) = self.recent_video(index) {
+                    self.open_project(event_loop, project);
+                }
+            }
             _ => {
                 let delivery = self.delivery();
                 self.capture
@@ -149,6 +155,29 @@ impl Helper {
             }
         }
         self.track_idle();
+    }
+
+    /// Opens the recording the state file names (left there by the recorder).
+    fn open_video(&mut self, event_loop: &ActiveEventLoop) {
+        let mut state = AppState::load(&self.paths.state_file);
+        let Some(project) = state.pending_video.take() else {
+            tracing::warn!("asked to open a recording, but none is pending");
+            return;
+        };
+        if let Err(err) = state.save(&self.paths.state_file) {
+            tracing::warn!("could not clear the pending recording: {err}");
+        }
+        self.open_project(event_loop, project);
+    }
+
+    /// The recording project behind the `index`-th recent capture, when it is one.
+    fn recent_video(&self, index: u8) -> Option<std::path::PathBuf> {
+        self.delivery().history?.video(usize::from(index))
+    }
+
+    #[allow(clippy::unused_self, clippy::needless_pass_by_value)] // the video editor comes next
+    fn open_project(&mut self, _event_loop: &ActiveEventLoop, project: std::path::PathBuf) {
+        tracing::info!(project = %project.display(), "recording to open");
     }
 
     fn open_prefs(&mut self, event_loop: &ActiveEventLoop, mode: Mode, page: usize) {

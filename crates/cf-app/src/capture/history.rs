@@ -31,6 +31,8 @@ impl HistoryStore {
             if let Err(err) = fs::remove_file(&old.path) {
                 tracing::debug!("could not remove {}: {err}", old.path.display());
             }
+            // A recording's link goes with its thumbnail (the project stays on disk).
+            let _ = fs::remove_file(history::video_link(&old.path));
         }
         Ok(path)
     }
@@ -46,6 +48,17 @@ impl HistoryStore {
             fs::read(&entry.path).with_context(|| format!("reading {}", entry.path.display()))?;
         Ok(encode::decode_png(&bytes)?)
     }
+
+    /// The recording project behind the `index`-th most recent capture, when it is one.
+    pub fn video(&self, index: usize) -> Option<PathBuf> {
+        entries(&self.dir).get(index).and_then(video_of)
+    }
+}
+
+/// The recording project an entry links to, when it is a recording.
+pub fn video_of(entry: &Entry) -> Option<PathBuf> {
+    let text = fs::read_to_string(history::video_link(&entry.path)).ok()?;
+    history::parse_video_link(&text)
 }
 
 /// Recent captures in `dir`, newest first (empty when the folder doesn't exist).

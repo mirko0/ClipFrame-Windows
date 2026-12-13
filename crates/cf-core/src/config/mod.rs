@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 pub use recording::{
-    AfterRecording, DEFAULT_PAUSE_HOTKEY, DEFAULT_RECORD_HOTKEY, FrameRate, RecordingConfig,
-    VideoQuality,
+    AfterRecording, DEFAULT_DRAW_HOTKEY, DEFAULT_PAUSE_HOTKEY, DEFAULT_RECORD_HOTKEY, FrameRate,
+    OverlayConfig, RecordingConfig, VideoQuality,
 };
 pub use store::{ConfigError, LoadOutcome, load_or_create, save};
 

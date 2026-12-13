@@ -11,6 +11,8 @@ pub enum Action {
     Record,
     /// Pause or resume the running recording.
     PauseRecording,
+    /// Turn drawing on the running recording on or off.
+    DrawOnRecording,
     /// Open the captures folder in Explorer.
     OpenCapturesFolder,
     /// Open the main window (home page).

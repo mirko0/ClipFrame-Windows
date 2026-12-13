@@ -6,9 +6,14 @@
 mod audio;
 mod bar;
 pub mod client;
+mod draw;
 mod engine;
 mod glyphs;
+mod input;
+mod layers;
 mod output;
+mod save;
+mod webcam;
 mod window;
 
 use std::sync::Arc;
@@ -19,6 +24,7 @@ use std::time::{Duration, Instant};
 use anyhow::Context as _;
 use cf_core::config::Config;
 use cf_core::geometry::Rect;
+use cf_core::record::timeline::Timeline;
 use cf_core::record::{self, Fitted, RecorderCommand};
 use cf_platform::ipc::{self, RequestWindow};
 use cf_platform::monitors::MonitorInfo;
@@ -35,7 +41,9 @@ use winit::window::WindowId;
 use self::audio::Toggles;
 use self::bar::{BarState, Button};
 use self::engine::{AudioSettings, Control, Job};
+use self::layers::{LayerSetup, Layers};
 use self::output::Files;
+use self::save::notify;
 use self::window::BarWindow;
 use crate::settings;
 use crate::skin::Palette;
@@ -56,6 +64,10 @@ enum RecorderEvent {
     Command(RecorderCommand),
     /// The recording thread ended.
     EngineDone,
+    /// Pointer or key input on the draw layer.
+    DrawInput,
+    /// The camera thread has a new frame for the webcam bubble.
+    WebcamFrame,
 }
 
 pub fn run(paths: &AppPaths, region: Rect) -> anyhow::Result<()> {
@@ -76,7 +88,7 @@ pub fn run(paths: &AppPaths, region: Rect) -> anyhow::Result<()> {
     let rects: Vec<Rect> = monitors.iter().map(|m| m.rect).collect();
     let fitted = record::fit(region, &rects).context("the area is on no monitor")?;
     let files = Files::prepare(&config, paths, &cf_platform::foreground::source())?;
-    if let Err(err) = check_space(&files) {
+    if let Err(err) = save::check_space(&files) {
         files.discard();
         notify("Not enough disk space to record", &format!("{err:#}"), None);
         return Err(err);
@@ -102,15 +114,22 @@ struct Recorder {
     control: Arc<Control>,
     toggles: Arc<Toggles>,
     engine: Option<JoinHandle<anyhow::Result<()>>>,
-    gpu: Option<Gpu>,
-    bar: Option<BarWindow>,
-    frame: Option<RegionFrame>,
-    requests: Option<RequestWindow>,
+    /// The windows and layers, once started.
+    live: Option<Live>,
     /// When the countdown ends.
     go_at: Option<Instant>,
     state: BarState,
-    palette: Palette,
     finished: bool,
+}
+
+/// What exists while recording: the GPU, the windows and the overlay layers.
+struct Live {
+    gpu: Gpu,
+    bar: Option<BarWindow>,
+    _frame: Option<RegionFrame>,
+    _requests: RequestWindow,
+    layers: Layers,
+    palette: Palette,
 }
 
 impl Recorder {
@@ -128,9 +147,10 @@ impl Recorder {
             mic: config.recording.microphone,
             system: config.recording.system_audio,
             audio: config.recording.microphone || config.recording.system_audio,
+            drawing: false,
+            webcam: None,
             hover: None,
         };
-        let palette = Palette::of(config.appearance.look);
         let toggles = Arc::new(Toggles {
             system: state.system.into(),
             mic: state.mic.into(),
@@ -144,27 +164,20 @@ impl Recorder {
             control: Arc::new(Control::default()),
             toggles,
             engine: None,
-            gpu: None,
-            bar: None,
-            frame: None,
-            requests: None,
+            live: None,
             go_at: None,
             state,
-            palette,
             finished: false,
         }
     }
 
     fn start(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
         let proxy = self.proxy.clone();
-        self.requests = Some(RequestWindow::create(
-            ipc::Channel::Recorder,
-            move |code| {
-                if let Some(command) = RecorderCommand::from_code(code) {
-                    let _ = proxy.send_event(RecorderEvent::Command(command));
-                }
-            },
-        )?);
+        let requests = RequestWindow::create(ipc::Channel::Recorder, move |code| {
+            if let Some(command) = RecorderCommand::from_code(code) {
+                let _ = proxy.send_event(RecorderEvent::Command(command));
+            }
+        })?;
         let done = self.proxy.clone();
         self.engine = Some(engine::spawn(
             self.job(),
@@ -173,23 +186,49 @@ impl Recorder {
                 let _ = done.send_event(RecorderEvent::EngineDone);
             },
         )?);
-        let gpu = self.gpu.insert(Gpu::new().context("initialising the GPU")?);
+        let gpu = Gpu::new().context("initialising the GPU")?;
+        let layers = self.start_layers(event_loop, &gpu);
+        self.state.webcam = layers.webcam_shown();
         let area = self.fitted.area;
-        self.bar = Some(BarWindow::open(
+        let bar = BarWindow::open(
             event_loop,
-            gpu,
+            &gpu,
             area,
             self.monitor.work_area,
-            self.state.audio,
-        )?);
-        self.frame = RegionFrame::show(area, FRAME_WIDTH, 0x00E5_484D)
+            self.state.features(),
+        )?;
+        let frame = RegionFrame::show(area, FRAME_WIDTH, 0x00E5_484D)
             .inspect_err(|err| tracing::warn!("no frame around the recorded area: {err}"))
             .ok();
+        self.live = Some(Live {
+            gpu,
+            bar: Some(bar),
+            _frame: frame,
+            _requests: requests,
+            layers,
+            palette: Palette::of(self.config.appearance.look),
+        });
         match self.state.countdown {
             Some(n) => self.go_at = Some(Instant::now() + Duration::from_secs(u64::from(n))),
             None => self.go(),
         }
         Ok(())
+    }
+
+    fn start_layers(&self, event_loop: &ActiveEventLoop, gpu: &Gpu) -> Layers {
+        let (draw, frame) = (self.proxy.clone(), self.proxy.clone());
+        let setup = LayerSetup {
+            area: self.fitted.area,
+            overlays: &self.config.recording.overlays,
+            project: &self.files.project,
+            wake_draw: Box::new(move || {
+                let _ = draw.send_event(RecorderEvent::DrawInput);
+            }),
+            wake_webcam: Box::new(move || {
+                let _ = frame.send_event(RecorderEvent::WebcamFrame);
+            }),
+        };
+        Layers::start(event_loop, gpu, setup, &self.control)
     }
 
     fn job(&self) -> Job {
@@ -248,6 +287,28 @@ impl Recorder {
                     self.redraw();
                 }
             }
+            RecorderCommand::ToggleDraw => {
+                let now = self.control.now_ms();
+                if self.state.countdown.is_none()
+                    && let Some(live) = self.live.as_mut()
+                {
+                    live.layers.toggle_draw(now);
+                    self.sync_layers();
+                }
+            }
+        }
+    }
+
+    /// Copies the layers' on/off states to the bar.
+    fn sync_layers(&mut self) {
+        let Some(live) = self.live.as_ref() else {
+            return;
+        };
+        let (drawing, webcam) = (live.layers.is_drawing(), live.layers.webcam_shown());
+        if (drawing, webcam) != (self.state.drawing, self.state.webcam) {
+            self.state.drawing = drawing;
+            self.state.webcam = webcam;
+            self.redraw();
         }
     }
 
@@ -268,26 +329,38 @@ impl Recorder {
                     .store(self.state.system, Ordering::Relaxed);
                 self.redraw();
             }
+            Button::Draw => self.command(event_loop, RecorderCommand::ToggleDraw),
+            Button::Webcam => {
+                let now = self.control.now_ms();
+                if let Some(live) = self.live.as_mut() {
+                    live.layers.toggle_webcam(now);
+                }
+                self.sync_layers();
+            }
         }
     }
 
-    /// Stops recording; keeps the file when `keep`, else deletes it. Then exits.
+    /// Stops recording; keeps the files when `keep`, else deletes them. Then exits.
     fn finish(&mut self, event_loop: &ActiveEventLoop, keep: bool) {
         if std::mem::replace(&mut self.finished, true) {
             return;
         }
         self.control.stop();
-        self.bar = None;
-        self.frame = None;
+        let layers = self.live.take().map(|live| live.layers);
         let result = self.engine.take().map_or(Ok(()), |engine| {
             engine
                 .join()
                 .unwrap_or_else(|_| Err(anyhow::anyhow!("the recording thread panicked")))
         });
         let _ = ipc::post_request(ipc::Channel::Tray, STOPPED_CODE);
+        let mut timeline = self.timeline();
+        if let Some(layers) = layers {
+            let end = timeline.duration_ms;
+            layers.finish(&mut timeline, end);
+        }
         let recorded = std::fs::metadata(&self.files.screen).is_ok_and(|m| m.len() > 0);
         if keep && recorded {
-            self.deliver(result.is_ok());
+            save::deliver(&self.config, &self.files, &timeline, result.is_ok());
         } else {
             self.files.discard();
             if let Err(err) = result {
@@ -297,23 +370,33 @@ impl Recorder {
         event_loop.exit();
     }
 
-    fn deliver(&self, complete: bool) {
-        match self.files.publish() {
-            Ok(video) => {
-                tracing::info!(path = %video.display(), complete, "recording saved");
-                if self.config.notifications.toast {
-                    saved_toast(video, complete);
-                }
-            }
-            Err(err) => {
-                tracing::error!("could not save the recording: {err:#}");
-                notify("Recording failed", &format!("{err:#}"), None);
-            }
+    /// The timeline of the recording just stopped, without the layers' logs.
+    fn timeline(&self) -> Timeline {
+        let recording = &self.config.recording;
+        let area = self.fitted.area;
+        let has = |name: &str| self.files.project.join(name).exists();
+        Timeline {
+            app_version: env!("CARGO_PKG_VERSION").into(),
+            width: u32::try_from(area.width).unwrap_or(0),
+            height: u32::try_from(area.height).unwrap_or(0),
+            fps: recording.frame_rate.fps(),
+            duration_ms: self.control.now_ms(),
+            pauses_ms: self.control.pauses_ms(),
+            system_audio: has("system.m4a"),
+            microphone: has("mic.m4a"),
+            show_clicks: recording.overlays.show_clicks,
+            keys: recording.overlays.keys,
+            stroke_fade_ms: recording.overlays.drawing_fade_ms(),
+            ..Timeline::default()
         }
     }
 
+    fn bar(&self) -> Option<&BarWindow> {
+        self.live.as_ref()?.bar.as_ref()
+    }
+
     fn redraw(&self) {
-        if let Some(bar) = &self.bar {
+        if let Some(bar) = self.bar() {
             bar.window.request_redraw();
         }
     }
@@ -321,12 +404,14 @@ impl Recorder {
     fn on_window_event(&mut self, event_loop: &ActiveEventLoop, event: &WindowEvent) {
         match event {
             WindowEvent::RedrawRequested => {
-                if let (Some(bar), Some(gpu)) = (&self.bar, &self.gpu) {
-                    bar.paint(gpu, &self.state, &self.palette);
+                if let Some(live) = &self.live
+                    && let Some(bar) = &live.bar
+                {
+                    bar.paint(&live.gpu, &self.state, &live.palette);
                 }
             }
             WindowEvent::Resized(size) => {
-                if let Some(bar) = self.bar.as_mut() {
+                if let Some(bar) = self.live.as_mut().and_then(|l| l.bar.as_mut()) {
                     bar.resize(*size);
                     bar.window.request_redraw();
                 }
@@ -334,8 +419,7 @@ impl Recorder {
             WindowEvent::CursorMoved { position, .. } => {
                 #[allow(clippy::cast_possible_truncation)] // window coordinates
                 let hover = self
-                    .bar
-                    .as_ref()
+                    .bar()
                     .and_then(|b| b.hit((position.x as f32, position.y as f32)));
                 if hover != self.state.hover {
                     self.state.hover = hover;
@@ -357,7 +441,7 @@ impl Recorder {
 
     /// A left click on the bar: a button, or the start of dragging it.
     fn press(&mut self, event_loop: &ActiveEventLoop) {
-        match (self.state.hover, &self.bar) {
+        match (self.state.hover, self.bar()) {
             (Some(button), _) => self.click(event_loop, button),
             (None, Some(bar)) => {
                 let _ = bar.window.drag_window();
@@ -384,54 +468,33 @@ impl Recorder {
             self.redraw();
         }
         self.state.elapsed = elapsed;
-        (!paused).then(|| now + Duration::from_millis(1000 - u64::from(elapsed.subsec_millis())))
+        let clock = (!paused)
+            .then(|| now + Duration::from_millis(1000 - u64::from(elapsed.subsec_millis())));
+        let layers = self.live.as_mut().and_then(|live| {
+            let t = self.control.now_ms();
+            live.layers.on_timer(t);
+            live.layers.next_redraw(t)
+        });
+        match (clock, layers) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
     }
-}
 
-/// Below this, recording doesn't start.
-const MIN_FREE: u64 = 500 << 20;
-/// Below this, a warning is logged (about ten minutes of 1080p).
-const LOW_FREE: u64 = 2 << 30;
-
-fn check_space(files: &Files) -> anyhow::Result<()> {
-    let Some(free) = cf_platform::record_frame::free_bytes(&files.project) else {
-        return Ok(());
-    };
-    let mb = free >> 20;
-    anyhow::ensure!(
-        free >= MIN_FREE,
-        "only {mb} MB free on the drive of {}",
-        files.project.display()
-    );
-    if free < LOW_FREE {
-        tracing::warn!(mb, "little disk space left for recording");
-    }
-    Ok(())
-}
-
-fn saved_toast(video: &std::path::Path, complete: bool) {
-    let name = video
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let title = if complete {
-        "Recording saved"
-    } else {
-        "Recording saved (it ended early)"
-    };
-    notify(title, &name, Some(video));
-}
-
-fn notify(title: &str, body: &str, video: Option<&std::path::Path>) {
-    let toast = cf_platform::toast::Toast {
-        title,
-        body,
-        image: None,
-        open: video,
-        folder: video.and_then(std::path::Path::parent),
-    };
-    if let Err(err) = cf_platform::toast::show(&toast) {
-        tracing::debug!("no notification: {err}");
+    fn on_layer_event(&mut self, event: &RecorderEvent) {
+        let now = self.control.now_ms();
+        let Some(live) = self.live.as_mut() else {
+            return;
+        };
+        match event {
+            RecorderEvent::DrawInput => {
+                if live.layers.on_draw_input(now) {
+                    self.sync_layers();
+                }
+            }
+            RecorderEvent::WebcamFrame => live.layers.on_webcam_frame(&live.gpu),
+            _ => {}
+        }
     }
 }
 
@@ -454,10 +517,17 @@ impl ApplicationHandler<RecorderEvent> for Recorder {
             RecorderEvent::Command(command) => self.command(event_loop, command),
             // The thread ended without being asked to: keep what was recorded.
             RecorderEvent::EngineDone => self.finish(event_loop, true),
+            other => self.on_layer_event(&other),
         }
     }
 
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        let now = self.control.now_ms();
+        if let Some(live) = self.live.as_mut()
+            && live.layers.bubble_event(id, &event, now, &live.gpu)
+        {
+            return;
+        }
         self.on_window_event(event_loop, &event);
     }
 

@@ -3,8 +3,8 @@
 use windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F;
 use windows::Win32::Graphics::Direct2D::{
     D2D1_CAP_STYLE_ROUND, D2D1_DASH_STYLE_CUSTOM, D2D1_DASH_STYLE_SOLID, D2D1_LINE_JOIN_ROUND,
-    D2D1_STROKE_STYLE_PROPERTIES, ID2D1DeviceContext, ID2D1Factory, ID2D1SolidColorBrush,
-    ID2D1StrokeStyle,
+    D2D1_STROKE_STYLE_PROPERTIES, ID2D1BitmapBrush1, ID2D1DeviceContext, ID2D1Factory,
+    ID2D1SolidColorBrush, ID2D1StrokeStyle,
 };
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT,
@@ -29,6 +29,9 @@ pub struct Kit {
     pub dashed: ID2D1StrokeStyle,
     pub dotted: ID2D1StrokeStyle,
     pub icons: IconCache,
+    /// Brush for masked images, created on first use and re-pointed at each image (no
+    /// per-frame allocation). It holds no bitmap between draws.
+    pub image_brush: std::cell::RefCell<Option<ID2D1BitmapBrush1>>,
 }
 
 impl Kit {
@@ -42,6 +45,7 @@ impl Kit {
             dashed: stroke_style(gpu, Some(&DASHES))?,
             dotted: stroke_style(gpu, Some(&DOTS))?,
             icons: IconCache::default(),
+            image_brush: std::cell::RefCell::default(),
         })
     }
 

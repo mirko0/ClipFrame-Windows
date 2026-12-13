@@ -14,10 +14,12 @@ use crate::{Gpu, GpuImage};
 
 mod effects;
 mod icons;
+mod layers;
 mod shapes;
 
 pub(crate) use icons::IconCache;
 
+pub use layers::ImageMask;
 pub use shapes::{LineDash, Stroke};
 
 /// A straight-alpha RGBA colour.

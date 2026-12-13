@@ -188,7 +188,7 @@ fn copy_area(source: &[u8], top: usize, pitch: isize, layout: &Layout, out: &mut
 /// Replaces `out` with `size.1` rows of `size.0` BGRA pixels read from `src`, the first at
 /// `first_row_offset` and each next one `pitch` bytes further (negative: the rows go up in
 /// memory), with alpha forced to 255. False (and `out` unspecified) when a row falls
-/// outside `src`.
+/// outside `src` or is wider than `pitch` (rows would overlap).
 pub(crate) fn copy_rows(
     src: &[u8],
     first_row_offset: usize,
@@ -200,6 +200,9 @@ pub(crate) fn copy_rows(
         .unwrap_or(usize::MAX)
         .saturating_mul(4);
     out.clear();
+    if row > pitch.unsigned_abs() {
+        return false;
+    }
     let Ok(first) = isize::try_from(first_row_offset) else {
         return false;
     };

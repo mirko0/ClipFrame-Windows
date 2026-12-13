@@ -23,6 +23,7 @@ mod skin;
 mod tray;
 mod tray_icon_image;
 mod updates;
+mod video_editor;
 mod window_icon;
 
 use std::process::ExitCode;

@@ -14,7 +14,7 @@ mod panelview;
 mod popover;
 mod presetbar;
 mod rail;
-mod render;
+pub mod render;
 mod set;
 mod smart;
 mod textframe;

@@ -35,6 +35,27 @@ pub fn add_scaled(out: &mut [f32], source: &[f32], gain: f32) {
     }
 }
 
+/// Stretches interleaved stereo `input` to exactly `frames` output frames (nearest
+/// sample: a sped-up clip plays higher, as in most screen recorders' previews).
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss
+)] // frame indices
+pub fn stretch(input: &[f32], frames: usize, out: &mut Vec<f32>) {
+    let available = input.len() / CHANNELS;
+    out.clear();
+    if available == 0 {
+        out.resize(frames * CHANNELS, 0.0);
+        return;
+    }
+    let step = available as f64 / frames.max(1) as f64;
+    for i in 0..frames {
+        let at = ((i as f64 * step) as usize).min(available - 1) * CHANNELS;
+        out.extend_from_slice(&input[at..at + CHANNELS]);
+    }
+}
+
 /// Converts mixed samples to 16-bit, clipping what is too loud.
 pub fn to_i16(samples: &[f32], out: &mut Vec<i16>) {
     out.clear();
@@ -111,6 +132,20 @@ pub fn peak_between(peaks: &[f32], from: usize, to: usize) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stretch_keeps_length_and_order() {
+        let input = [1.0, 1.0, 2.0, 2.0, 3.0, 3.0, 4.0, 4.0];
+        let mut out = Vec::new();
+        stretch(&input, 2, &mut out);
+        assert_eq!(out, [1.0, 1.0, 3.0, 3.0]);
+        stretch(&input, 8, &mut out);
+        assert_eq!(out.len(), 16);
+        assert_eq!(&out[..4], &[1.0, 1.0, 1.0, 1.0]);
+        assert_eq!(&out[14..], &[4.0, 4.0]);
+        stretch(&[], 3, &mut out);
+        assert_eq!(out, [0.0; 6]);
+    }
 
     fn near(a: f32, b: f32) -> bool {
         (a - b).abs() < 1e-5

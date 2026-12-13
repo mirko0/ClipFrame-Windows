@@ -11,9 +11,12 @@ use cf_core::history;
 use cf_core::image::Image;
 use cf_core::record::timeline::{self, Timeline};
 use cf_core::state::AppState;
+use cf_core::video::Project;
 use cf_render::video::VideoReader;
 
 use super::output::Files;
+use crate::video_editor::export::{self, ExportJob, Format, Progress};
+use crate::video_editor::media::Media;
 
 /// Size of the history thumbnail.
 const THUMB: u32 = 480;
@@ -75,7 +78,14 @@ pub fn deliver(config: &Config, files: &Files, timeline: &Timeline, complete: bo
     if config.recording.after_stop == AfterRecording::OpenEditor && open_editor(files) {
         return;
     }
-    let saved = files.publish().map(Path::to_path_buf);
+    let saved = if Project::new(timeline).needs_compositing(timeline) {
+        composite(files).or_else(|err| {
+            tracing::warn!("could not draw the overlays into the video ({err:#}); saving it plain");
+            files.publish().map(Path::to_path_buf)
+        })
+    } else {
+        files.publish().map(Path::to_path_buf)
+    };
     match saved {
         Ok(video) => {
             tracing::info!(path = %video.display(), complete, "recording saved");
@@ -93,6 +103,20 @@ pub fn deliver(config: &Config, files: &Files, timeline: &Timeline, complete: bo
             notify("Recording failed", &format!("{err:#}"), None);
         }
     }
+}
+
+/// Renders the recording with its layers (clicks, keys, webcam, drawings) into the MP4.
+fn composite(files: &Files) -> anyhow::Result<std::path::PathBuf> {
+    let (media, project) = Media::load(&files.project)?;
+    let job = ExportJob {
+        media,
+        project,
+        format: Format::Mp4,
+        out: files.video.clone(),
+    };
+    let video = export::run(&job, &Progress::default())?;
+    crate::capture::cleanup::record_saved(&video);
+    Ok(video)
 }
 
 /// Asks the capture helper to open the project in the video editor.

@@ -10,6 +10,8 @@ pub mod history;
 pub mod layout;
 pub mod overlay;
 pub mod project;
+pub mod ruler;
+pub mod settings;
 pub mod zoom;
 
 pub use annotations::TimedAnnotation;

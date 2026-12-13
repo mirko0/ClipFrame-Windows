@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use windows::Win32::Foundation::E_INVALIDARG;
 use windows::Win32::Graphics::Direct3D11::{
     D3D11_BIND_RENDER_TARGET, D3D11_BIND_SHADER_RESOURCE, D3D11_BOX, D3D11_CPU_ACCESS_READ,
     D3D11_MAP_READ, D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT, D3D11_USAGE_STAGING,
@@ -143,6 +144,20 @@ impl Mp4Writer {
         video.write(&self.writer, &texture, time)
     }
 
+    /// Encodes CPU pixels at `time` (100 ns units): `bgra` is top-down BGRA rows `stride`
+    /// bytes apart, at least the video size (extra columns and rows are ignored).
+    ///
+    /// # Errors
+    /// [`GpuError`] (`E_INVALIDARG`) when `bgra` is smaller than `stride * height` or
+    /// `stride` is less than `width * 4`; [`GpuError`] when uploading or encoding fails.
+    pub fn write_pixels(&mut self, bgra: &[u8], stride: usize, time: i64) -> Result<(), GpuError> {
+        let Some(video) = self.video.as_mut() else {
+            return Ok(());
+        };
+        let texture = video.upload(bgra, stride)?;
+        video.write(&self.writer, &texture, time)
+    }
+
     /// Encodes the most recent frame again at `time`, so a still screen keeps the file
     /// seekable and every stream moving.
     ///
@@ -251,6 +266,29 @@ impl VideoStream {
             );
         }
         target
+    }
+
+    /// Uploads CPU pixels into the next ring texture and returns it.
+    fn upload(&mut self, bgra: &[u8], stride: usize) -> Result<ID3D11Texture2D, GpuError> {
+        let row = self.spec.width as usize * 4;
+        let fits = stride >= row
+            && stride
+                .checked_mul(self.spec.height as usize)
+                .is_some_and(|needed| bgra.len() >= needed);
+        let pitch = u32::try_from(stride)
+            .ok()
+            .filter(|_| fits)
+            .ok_or_else(|| GpuError(E_INVALIDARG.into()))?;
+        let target = self.ring[self.next].clone();
+        self.next = (self.next + 1) % RING;
+        // SAFETY: the target is a default-usage texture of exactly the video size; `bgra`
+        // holds `height` rows of at least `width * 4` bytes, `pitch` apart (checked above).
+        unsafe {
+            self.device
+                .context
+                .UpdateSubresource(&target, 0, None, bgra.as_ptr().cast(), pitch, 0);
+        }
+        Ok(target)
     }
 
     fn write(
@@ -374,8 +412,8 @@ fn surface_buffer(texture: &ID3D11Texture2D) -> Result<IMFMediaBuffer, GpuError>
 }
 
 fn memory_buffer(bytes: &[u8]) -> Result<IMFMediaBuffer, GpuError> {
-    let length = u32::try_from(bytes.len())
-        .map_err(|_| windows::core::Error::from(windows::Win32::Foundation::E_INVALIDARG))?;
+    let length =
+        u32::try_from(bytes.len()).map_err(|_| windows::core::Error::from(E_INVALIDARG))?;
     // SAFETY: the buffer holds `length` bytes; the locked pointer is written within that
     // length and unlocked before returning.
     unsafe {

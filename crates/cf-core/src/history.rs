@@ -105,6 +105,11 @@ pub fn label(entry: &Entry, now: LocalDateTime, size: Option<(u32, u32)>) -> Str
     }
 }
 
+/// Menu label of a recording's entry: its time, marked as a recording.
+pub fn video_label(entry: &Entry, now: LocalDateTime) -> String {
+    format!("{}  ·  Recording", label(entry, now, None))
+}
+
 /// Width and height from the first 24 bytes of a PNG file (its IHDR chunk).
 pub fn png_size(header: &[u8]) -> Option<(u32, u32)> {
     const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
@@ -198,5 +203,7 @@ mod tests {
         assert_eq!(parse_video_link("  \n"), None);
         // Links are not entries themselves.
         assert!(parse(&video_link(png)).is_none());
+        let entry = parse(png).unwrap();
+        assert_eq!(video_label(&entry, at(21, 16, 0)), "15:38  ·  Recording");
     }
 }

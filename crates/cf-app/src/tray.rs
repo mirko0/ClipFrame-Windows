@@ -160,7 +160,11 @@ impl RecentMenu {
         let now = cf_platform::time::local_now();
         let shown = RECENT_SHOWN.min(usize::from(MAX_RECENT));
         for (index, entry) in store::entries(&self.dir).iter().take(shown).enumerate() {
-            let label = history::label(entry, now, store::size_of(entry));
+            let label = if store::video_of(entry).is_some() {
+                history::video_label(entry, now)
+            } else {
+                history::label(entry, now, store::size_of(entry))
+            };
             let item = MenuItem::new(label, true, None);
             self.submenu.append(&item)?;
             self.items.push((item, u8::try_from(index).ok()));

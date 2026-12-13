@@ -15,6 +15,13 @@ press its shortcut.
   insets, crop. One click hides emails, IP addresses, phone/card numbers and keys found in
   the image.
 - **Smart**: copy the text in a capture (Windows OCR), read QR codes and barcodes.
+- **Record the screen** (Alt+Shift+R): an area, window or monitor to MP4, with computer
+  sound and microphone, pause, a 3-2-1 countdown, click ripples and a keys overlay
+  (password fields are never logged), drawing on screen while recording (Alt+Shift+D) and
+  a webcam bubble.
+- **Edit recordings**: trim, split, delete and speed up parts; zoom in on clicks
+  automatically or by hand; add timed arrows, text, steps, blur and spotlights; crop, pad
+  with a background; set volumes and fades; export MP4 or GIF (with a size estimate).
 - **Workflow**: copy to the clipboard (kept up to date while you edit), save with
   `{date} {time} {app} {title}` file name templates, notifications, recent captures in the
   tray, pin captures on screen, drag them into other apps.
@@ -25,7 +32,7 @@ press its shortcut.
 Download `ClipFrameApp-win-Setup.exe` from [Releases](../../releases) and run it — no admin
 rights needed. Windows may show a SmartScreen warning until the installer is code-signed.
 
-Default shortcut: **Alt+Shift+S**. Everything else is in *Settings…* in the tray menu.
+Default shortcuts: **Alt+Shift+S** to capture, **Alt+Shift+R** to record. Everything else is in *Settings…* in the tray menu.
 
 ## Build
 

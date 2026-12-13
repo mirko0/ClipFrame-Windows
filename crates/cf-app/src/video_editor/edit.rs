@@ -110,6 +110,11 @@ impl VideoEditor {
         if edited {
             self.player.set_duration(self.project.sequence.duration());
             self.commit();
+            // A trim can leave the play position past the new end.
+            let end = self.project.sequence.duration();
+            if self.ui.position > end {
+                self.seek(end);
+            }
         }
         self.pointer.before = None;
         self.window.request_redraw();

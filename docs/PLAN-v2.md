@@ -277,6 +277,27 @@ switched on under *Settings → Recording (preview)*. The stable channel stays o
 | M13 | GIF and workflow | GIF export with size estimate, clipboard, toast, history rows and thumbnails, retention, Settings → Recording, onboarding page for recording |
 | M14 | Ship 2.0 | Performance pass against §1, long-run tests (60 min, sleep/resume, device unplugged, monitor changes), docs, then **2.0.0** on the stable channel |
 
+### Progress and deviations
+
+- **M8: done.** Differences from the plan above:
+  - Region picking uses the frozen overlay (as for screenshots), not a live screen.
+  - The pointer is drawn into the frames by WGC (`IsCursorCaptureEnabled`); a cursor
+    track for the editor comes with M10.
+  - WGC capture and the encoder live in `cf-render::video` (they need the D3D11 device),
+    not `cf-platform`.
+  - Frames go to the encoder as RGB32 D3D11 surfaces (the encoder converts to NV12 on
+    the GPU); a system-memory copy is the fallback.
+  - Window recording records the window's area when recording starts; following a moving
+    window is not done yet.
+- **M9: done.**
+  - System sound and microphone are both written to the video's audio track (mixed) and
+    as `system.m4a` / `mic.m4a` in the project folder, for the editor.
+  - Toggling a source on the bar mutes it (silence is recorded), so tracks stay in sync.
+  - The microphone is chosen in *Settings → Video & sound*; the Recording settings are
+    on by default (no separate preview channel or switch).
+  - HEVC falls back to H.264 when the PC has no HEVC encoder that accepts the frames.
+  - Recording refuses to start with less than 500 MB free.
+
 ---
 
 ## 8. Risks and open questions

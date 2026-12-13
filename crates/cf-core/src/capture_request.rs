@@ -24,6 +24,8 @@ pub enum CaptureRequest {
     Onboarding,
     /// Exit now (before the app is uninstalled or updated).
     Quit,
+    /// Open the overlay to choose what to record.
+    Record,
 }
 
 impl CaptureRequest {
@@ -36,6 +38,7 @@ impl CaptureRequest {
             Self::Onboarding => 4,
             Self::Quit => 5,
             Self::Home => 6,
+            Self::Record => 7,
             Self::OpenRecent(n) => RECENT_BASE + u32::from(n),
         }
     }
@@ -49,6 +52,7 @@ impl CaptureRequest {
             4 => Some(Self::Onboarding),
             5 => Some(Self::Quit),
             6 => Some(Self::Home),
+            7 => Some(Self::Record),
             c if (RECENT_BASE..RECENT_BASE + u32::from(MAX_RECENT)).contains(&c) => {
                 u8::try_from(c - RECENT_BASE).ok().map(Self::OpenRecent)
             }
@@ -65,6 +69,7 @@ impl CaptureRequest {
             Self::Onboarding => "onboarding".into(),
             Self::Quit => "quit".into(),
             Self::Home => "home".into(),
+            Self::Record => "record".into(),
             Self::OpenRecent(n) => format!("{RECENT_ARG}{n}"),
         }
     }
@@ -78,6 +83,7 @@ impl CaptureRequest {
             "onboarding" => Some(Self::Onboarding),
             "quit" => Some(Self::Quit),
             "home" => Some(Self::Home),
+            "record" => Some(Self::Record),
             _ => arg
                 .strip_prefix(RECENT_ARG)?
                 .parse::<u8>()
@@ -92,8 +98,9 @@ impl CaptureRequest {
 mod tests {
     use super::*;
 
-    const ALL: [CaptureRequest; 8] = [
+    const ALL: [CaptureRequest; 9] = [
         CaptureRequest::Interactive,
+        CaptureRequest::Record,
         CaptureRequest::Home,
         CaptureRequest::Quit,
         CaptureRequest::RepeatLast,

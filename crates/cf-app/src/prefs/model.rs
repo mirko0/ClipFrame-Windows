@@ -7,6 +7,8 @@ use cf_core::capture_mode::CaptureMode;
 use cf_core::config::{Config, KeepGpuReady, Look};
 use cf_core::hotkey::Hotkey;
 
+pub use super::recording::RecordField;
+
 /// One setting the user can change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Field {
@@ -34,14 +36,19 @@ pub enum Field {
     KeepGpu,
     /// Floating Islands or Studio Dock, for the editor, capture bar and Settings.
     Look,
+    /// A setting on the Recording page.
+    Recording(RecordField),
 }
 
 /// How a field is edited.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Toggle,
-    Choice(&'static [&'static str]),
-    Hotkey { optional: bool },
+    /// One of the options [`Field::options`] lists.
+    Choice,
+    Hotkey {
+        optional: bool,
+    },
     Text,
     Folder,
 }
@@ -62,6 +69,8 @@ pub struct Context {
     pub startup: bool,
     /// The captures folder used when none is configured.
     pub default_dir: PathBuf,
+    /// Connected microphones: id and name.
+    pub microphones: Vec<(String, String)>,
 }
 
 pub struct Row {
@@ -116,13 +125,14 @@ impl Field {
         match self {
             Self::CaptureHotkey => Kind::Hotkey { optional: false },
             Self::RepeatHotkey => Kind::Hotkey { optional: true },
-            Self::StartMode => Kind::Choice(&MODE_LABELS),
-            Self::Delay => Kind::Choice(&DELAY_LABELS),
-            Self::KeepRecent => Kind::Choice(&RECENT_LABELS),
-            Self::DeleteAfter => Kind::Choice(&DELETE_LABELS),
-            Self::SpotlightDim => Kind::Choice(&DIM_LABELS),
-            Self::KeepGpu => Kind::Choice(&GPU_LABELS),
-            Self::Look => Kind::Choice(&LOOK_LABELS),
+            Self::StartMode
+            | Self::Delay
+            | Self::KeepRecent
+            | Self::DeleteAfter
+            | Self::SpotlightDim
+            | Self::KeepGpu
+            | Self::Look => Kind::Choice,
+            Self::Recording(field) => field.kind(),
             Self::SaveDir => Kind::Folder,
             Self::FileName => Kind::Text,
             Self::IncludeCursor
@@ -138,8 +148,24 @@ impl Field {
         }
     }
 
+    /// The options of a choice (empty for other kinds).
+    pub fn options(self, ctx: &Context) -> Vec<&str> {
+        match self {
+            Self::StartMode => MODE_LABELS.to_vec(),
+            Self::Delay => DELAY_LABELS.to_vec(),
+            Self::KeepRecent => RECENT_LABELS.to_vec(),
+            Self::DeleteAfter => DELETE_LABELS.to_vec(),
+            Self::SpotlightDim => DIM_LABELS.to_vec(),
+            Self::KeepGpu => GPU_LABELS.to_vec(),
+            Self::Look => LOOK_LABELS.to_vec(),
+            Self::Recording(field) => field.options(ctx),
+            _ => Vec::new(),
+        }
+    }
+
     pub fn get(self, c: &Config, ctx: &Context) -> Value {
         match self {
+            Self::Recording(field) => field.get(c, ctx),
             Self::CaptureHotkey => Value::Hotkey(Some(c.hotkeys.capture)),
             Self::RepeatHotkey => Value::Hotkey(c.hotkeys.repeat_last),
             Self::StartMode => Value::Choice(
@@ -189,9 +215,10 @@ impl Field {
     /// A message for the user when the value can't be used.
     pub fn set(self, c: &mut Config, value: Value, ctx: &Context) -> Result<(), &'static str> {
         match (self, value) {
+            (Self::Recording(field), value) => return field.set(c, value, ctx),
             (Self::CaptureHotkey, Value::Hotkey(Some(key))) => {
-                if c.hotkeys.repeat_last == Some(key) {
-                    return Err("That shortcut is already used for “Repeat last region”.");
+                if let Some(message) = hotkey_owner(c, key, self) {
+                    return Err(message);
                 }
                 c.hotkeys.capture = key;
             }
@@ -199,8 +226,8 @@ impl Field {
                 return Err("The capture shortcut can't be empty.");
             }
             (Self::RepeatHotkey, Value::Hotkey(key)) => {
-                if key == Some(c.hotkeys.capture) {
-                    return Err("That shortcut is already used for capturing.");
+                if let Some(message) = key.and_then(|k| hotkey_owner(c, k, self)) {
+                    return Err(message);
                 }
                 c.hotkeys.repeat_last = key;
             }
@@ -243,7 +270,37 @@ fn nearest<T: Copy + Into<i64>>(options: &[T], value: T) -> usize {
         .map_or(0, |(i, _)| i)
 }
 
-fn pick<T>(options: &[T], index: usize) -> &T {
+/// Why `key` can't be used for `field`: the message naming the setting that already has it.
+pub fn hotkey_owner(c: &Config, key: Hotkey, field: Field) -> Option<&'static str> {
+    let taken = [
+        (
+            Field::CaptureHotkey,
+            Some(c.hotkeys.capture),
+            "That shortcut is already used for capturing.",
+        ),
+        (
+            Field::RepeatHotkey,
+            c.hotkeys.repeat_last,
+            "That shortcut is already used for “Repeat last region”.",
+        ),
+        (
+            Field::Recording(RecordField::Hotkey),
+            c.recording.hotkey,
+            "That shortcut is already used for recording.",
+        ),
+        (
+            Field::Recording(RecordField::PauseHotkey),
+            c.recording.pause_hotkey,
+            "That shortcut is already used for pausing a recording.",
+        ),
+    ];
+    taken
+        .iter()
+        .find(|(owner, used, _)| *owner != field && *used == Some(key))
+        .map(|(_, _, message)| *message)
+}
+
+pub fn pick<T>(options: &[T], index: usize) -> &T {
     &options[index.min(options.len() - 1)]
 }
 
@@ -269,6 +326,7 @@ mod tests {
         Context {
             startup: false,
             default_dir: PathBuf::from(r"C:\Pictures\ClipFrame"),
+            microphones: Vec::new(),
         }
     }
 
@@ -322,9 +380,10 @@ mod tests {
     fn the_look_defaults_to_floating_islands_and_switches() {
         let (ctx, mut c) = (ctx(), Config::default());
         assert_eq!(Field::Look.get(&c, &ctx), Value::Choice(0));
+        assert_eq!(Field::Look.kind(), Kind::Choice);
         assert_eq!(
-            Field::Look.kind(),
-            Kind::Choice(&["Floating Islands", "Studio Dock"])
+            Field::Look.options(&ctx),
+            vec!["Floating Islands", "Studio Dock"]
         );
         Field::Look.set(&mut c, Value::Choice(1), &ctx).unwrap();
         assert_eq!(c.appearance.look, Look::Studio);

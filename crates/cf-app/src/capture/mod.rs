@@ -44,6 +44,8 @@ pub struct CaptureController {
     editors: Editors,
     /// The window the user was in when the current capture was requested.
     source: Source,
+    /// The open overlay chooses what to record.
+    recording: bool,
     pins: Pins,
 }
 
@@ -58,6 +60,7 @@ impl CaptureController {
             editors: Editors::new(Waker::clone(&waker)),
             waker,
             source: Source::default(),
+            recording: false,
             pins: Pins::default(),
         }
     }
@@ -191,8 +194,11 @@ impl CaptureController {
         delivery: &Delivery,
     ) {
         self.source = cf_platform::foreground::source();
+        self.recording = request == CaptureRequest::Record;
         let result = match request {
-            CaptureRequest::Interactive => self.start_interactive(event_loop, config, delivery),
+            CaptureRequest::Interactive | CaptureRequest::Record => {
+                self.start_interactive(event_loop, config, delivery)
+            }
             CaptureRequest::RepeatLast => self.repeat_last(config, delivery),
             CaptureRequest::OpenRecent(index) => {
                 self.open_recent(event_loop, usize::from(index), delivery)
@@ -217,7 +223,7 @@ impl CaptureController {
     ) -> anyhow::Result<()> {
         let started = Instant::now();
         let include_cursor = config.capture.include_cursor;
-        if config.capture.default_mode == CaptureMode::AllMonitors {
+        if config.capture.default_mode == CaptureMode::AllMonitors && !self.recording {
             let desktop = frozen::freeze(include_cursor)?;
             self.deliver_region(&desktop.frames, desktop.bounds, delivery, false);
             return Ok(());
@@ -236,6 +242,7 @@ impl CaptureController {
             confirm_with_enter: config.capture.confirm_with_enter,
             show_loupe: config.capture.show_magnifier,
             look: config.appearance.look,
+            record: self.recording,
         };
         let waker = self.waker.clone();
         self.overlay = Some(Overlay::open(event_loop, gpu, desktop, options, waker)?);
@@ -288,7 +295,12 @@ impl CaptureController {
         };
         let frames = overlay.into_frames(); // drops windows and their GPU resources
         tracing::info!(captured = region.is_some(), "overlay closed");
+        let recording = std::mem::take(&mut self.recording);
         let Some(region) = region else { return };
+        if recording {
+            crate::recorder::client::start(region);
+            return;
+        }
         let Some(image) = self.deliver_region(&frames, region, delivery, delivery.open_editor)
         else {
             return;

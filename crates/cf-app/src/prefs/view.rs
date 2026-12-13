@@ -94,7 +94,7 @@ fn row_targets(page: &Page, top: f32, s: f32, out: &mut Vec<(RectF, Target)>) {
         #[allow(clippy::cast_precision_loss)] // a handful of rows
         let y = (top + index as f32 * ROW_HEIGHT + (ROW_HEIGHT - CONTROL_H) / 2.0 - 8.0) * s;
         let control = RectF::new(right - CONTROL_W * s, y, CONTROL_W * s, CONTROL_H * s);
-        if let Kind::Choice(_) = row.field.kind() {
+        if let Kind::Choice = row.field.kind() {
             let half = control.w / 2.0;
             let next = RectF {
                 x: control.x + half,
@@ -162,6 +162,8 @@ pub struct RowLook<'a> {
     pub label: &'a str,
     pub hint: &'a str,
     pub kind: Kind,
+    /// A choice's options.
+    pub options: &'a [&'a str],
     pub value: &'a Value,
     /// Text being typed, or `Some("")` while recording a shortcut.
     pub editing: Option<&'a str>,
@@ -324,7 +326,7 @@ pub fn row(canvas: &Canvas<'_>, mode: Mode, control: RectF, look: &RowLook<'_>, 
         Kind::Toggle => {
             widgets::toggle(canvas, control, matches!(look.value, Value::Bool(true)), s);
         }
-        Kind::Choice(options) => widgets::choice(canvas, control, options, look, s),
+        Kind::Choice => widgets::choice(canvas, control, look, s),
         Kind::Hotkey { .. } | Kind::Text | Kind::Folder => widgets::boxed(canvas, control, look, s),
     }
 }

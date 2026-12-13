@@ -53,6 +53,8 @@ pub struct OverlayOptions {
     pub show_loupe: bool,
     /// Floating Islands or Studio Dock.
     pub look: cf_core::config::Look,
+    /// Choosing what to record (not a screenshot).
+    pub record: bool,
 }
 
 pub struct Overlay {
@@ -204,7 +206,12 @@ impl Overlay {
             pointer_color: self
                 .pointer
                 .and_then(|p| self.frames.iter().find_map(|f| f.pixel_at(p))),
-            hint: hints::hint(mode, adjusting, self.selection.is_dragging()),
+            hint: hints::hint(
+                mode,
+                adjusting,
+                self.selection.is_dragging(),
+                self.options.record,
+            ),
             mode,
             bar: (!self.selection.is_dragging()).then_some(self.options.show_loupe),
             look: self.options.look,

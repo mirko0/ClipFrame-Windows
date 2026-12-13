@@ -1,13 +1,13 @@
 //! The pages of the main window and of the first-run setup, and the rows on them.
 
-use super::model::{Field, Page, Row};
+use super::model::{Field, Page, RecordField, Row};
 
 const fn row(field: Field, label: &'static str, hint: &'static str) -> Row {
     Row { field, label, hint }
 }
 
 /// The main window's pages (shown with a sidebar): home, then the settings.
-pub const SETTINGS: [Page; 6] = [
+pub const SETTINGS: [Page; 8] = [
     Page {
         title: "Home",
         intro: "Press {hotkey} anywhere to capture.",
@@ -91,6 +91,65 @@ pub const SETTINGS: [Page; 6] = [
                 "When the editor doesn't open.",
             ),
             row(Field::SpotlightDim, "Spotlight dimming", ""),
+        ],
+    },
+    Page {
+        title: "Recording",
+        intro: "",
+        rows: &[
+            row(
+                Field::Recording(RecordField::Hotkey),
+                "Record shortcut",
+                "Pick an area to record; press again to stop.",
+            ),
+            row(
+                Field::Recording(RecordField::PauseHotkey),
+                "Pause shortcut",
+                "Pauses or resumes while recording.",
+            ),
+            row(
+                Field::Recording(RecordField::Cursor),
+                "Show the mouse pointer",
+                "",
+            ),
+            row(
+                Field::Recording(RecordField::Countdown),
+                "Count down 3-2-1",
+                "",
+            ),
+            row(
+                Field::Recording(RecordField::AfterStop),
+                "When recording stops",
+                "",
+            ),
+        ],
+    },
+    Page {
+        title: "Video & sound",
+        intro: "",
+        rows: &[
+            row(
+                Field::Recording(RecordField::SystemAudio),
+                "Record computer sound",
+                "Can be switched on the recording bar too.",
+            ),
+            row(
+                Field::Recording(RecordField::Microphone),
+                "Record the microphone",
+                "",
+            ),
+            row(Field::Recording(RecordField::MicDevice), "Microphone", ""),
+            row(Field::Recording(RecordField::FrameRate), "Frame rate", ""),
+            row(
+                Field::Recording(RecordField::Quality),
+                "Quality",
+                "High doubles the bitrate for fast-moving content.",
+            ),
+            row(
+                Field::Recording(RecordField::Hevc),
+                "Smaller files (HEVC)",
+                "Not every player accepts it. H.264 is used if this PC can't encode it.",
+            ),
         ],
     },
     Page {

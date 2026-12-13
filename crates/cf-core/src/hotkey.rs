@@ -218,6 +218,16 @@ impl Hotkey {
         Ok(Self { modifiers, key })
     }
 
+    /// A hotkey known to be valid at compile time (for defaults). Typing keys without a
+    /// modifier fall back to the default capture hotkey instead of failing.
+    pub const fn const_new(modifiers: Modifiers, key: Key) -> Self {
+        if modifiers.is_empty() && key.requires_modifier() {
+            DEFAULT_CAPTURE_HOTKEY
+        } else {
+            Self { modifiers, key }
+        }
+    }
+
     /// The modifier keys.
     pub const fn modifiers(self) -> Modifiers {
         self.modifiers

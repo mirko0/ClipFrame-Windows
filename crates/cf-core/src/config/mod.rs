@@ -3,12 +3,17 @@
 //! Every section uses `#[serde(default)]`, so a config file written by an older version (or
 //! edited by hand with fields missing) still loads, with missing values taken from defaults.
 
+mod recording;
 mod store;
 
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+pub use recording::{
+    AfterRecording, DEFAULT_PAUSE_HOTKEY, DEFAULT_RECORD_HOTKEY, FrameRate, RecordingConfig,
+    VideoQuality,
+};
 pub use store::{ConfigError, LoadOutcome, load_or_create, save};
 
 use crate::capture_mode::CaptureMode;
@@ -44,6 +49,8 @@ pub struct Config {
     pub updates: UpdatesConfig,
     /// How the editor, capture bar and settings look.
     pub appearance: AppearanceConfig,
+    /// Screen recording.
+    pub recording: RecordingConfig,
 }
 
 /// How ClipFrame's windows look.
@@ -114,6 +121,7 @@ impl Default for Config {
             history: HistoryConfig::default(),
             updates: UpdatesConfig::default(),
             appearance: AppearanceConfig::default(),
+            recording: RecordingConfig::default(),
         }
     }
 }

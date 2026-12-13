@@ -18,6 +18,7 @@ pub mod image;
 pub mod naming;
 pub mod ocr;
 pub mod output;
+pub mod record;
 pub mod retention;
 pub mod selection;
 pub mod state;

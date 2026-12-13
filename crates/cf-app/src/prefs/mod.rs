@@ -6,6 +6,7 @@ mod edit;
 mod home;
 mod model;
 mod pages;
+mod recording;
 mod view;
 mod widgets;
 
@@ -13,7 +14,6 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use cf_core::config::{self, Config};
-use cf_core::naming::{self, Source};
 use cf_platform::ipc;
 use cf_platform::paths::AppPaths;
 use cf_render::{Canvas, Gpu, WindowSurface};
@@ -93,6 +93,7 @@ impl PrefsWindow {
         let ctx = Context {
             startup: cf_platform::startup::is_enabled(),
             default_dir: paths.default_captures_dir.clone(),
+            microphones: recording::connected_microphones(),
         };
         let captures_dir = config.output.captures_dir(&paths.default_captures_dir);
         let prefs = Self {
@@ -318,12 +319,10 @@ impl PrefsWindow {
     /// Moves a choice one option back (`forward = false`) or on, wrapping around.
     fn step_choice(&mut self, row: usize, forward: bool) {
         let Some(field) = self.field(row) else { return };
-        let (Kind::Choice(options), Value::Choice(index)) =
-            (field.kind(), field.get(&self.config, &self.ctx))
-        else {
+        let Value::Choice(index) = field.get(&self.config, &self.ctx) else {
             return;
         };
-        let count = options.len().max(1);
+        let count = field.options(&self.ctx).len().max(1);
         let next = if forward {
             (index + 1) % count
         } else {
@@ -454,6 +453,7 @@ impl PrefsWindow {
                 continue;
             };
             let value = row.field.get(&self.config, &self.ctx);
+            let options = row.field.options(&self.ctx);
             let hint = self.hint(row.field, row.hint);
             let editing = match &self.focus {
                 Some(Focus::Text { row: r, text }) if *r == index => Some(text.as_str()),
@@ -465,29 +465,13 @@ impl PrefsWindow {
                 label: row.label,
                 hint: &hint,
                 kind: row.field.kind(),
+                options: &options,
                 value: &value,
                 editing,
                 hovered,
             };
             view::row(canvas, self.mode, control, &look, s);
         }
-    }
-
-    /// The file-name row shows an example of the current template.
-    fn hint(&self, field: Field, hint: &'static str) -> String {
-        if field != Field::FileName {
-            return hint.to_owned();
-        }
-        let template = match &self.focus {
-            Some(Focus::Text { text, .. }) => text.as_str(),
-            _ => &self.config.output.file_name,
-        };
-        let example = Source {
-            app: "chrome".into(),
-            title: "Example page".into(),
-        };
-        let name = naming::render(template, cf_platform::time::local_now(), &example, Some(1));
-        format!("e.g. {name}.png\n{hint}")
     }
 }
 

@@ -50,6 +50,9 @@ impl Tray {
         let capture = MenuItem::new("Capture", true, None);
         menu.append(&capture)?;
         items.push((capture, Action::Capture));
+        let record = MenuItem::new("Record screen / stop recording", true, None);
+        menu.append(&record)?;
+        items.push((record, Action::Record));
         let recent = Submenu::new("Recent captures", true);
         menu.append(&recent)?;
         for entry in MENU_LAYOUT {

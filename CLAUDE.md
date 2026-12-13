@@ -3,6 +3,7 @@
 Lightweight, GPU-accelerated screenshot tool for Windows, written in Rust.
 
 - Architecture, stack, features and milestones: [docs/PLAN.md](docs/PLAN.md)
+- Phase 2 (2.0: screen recording + video editor): [docs/PLAN-v2.md](docs/PLAN-v2.md)
 - Code conventions (size limits, errors, unsafe, tests, perf rules): [docs/CONVENTIONS.md](docs/CONVENTIONS.md). Follow it for every change.
 
 Key constraints:

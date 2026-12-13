@@ -1,7 +1,7 @@
 # ClipFrame — Architecture & Feature Plan
 
 A fast, low-footprint screenshot tool for Windows 10/11, written in Rust.
-Screenshots first (v1); video recording later, on the same capture pipeline.
+Screenshots first (v1); video recording in 2.0, planned in [PLAN-v2.md](PLAN-v2.md).
 
 ---
 
@@ -386,7 +386,7 @@ All edits go through command objects → unlimited undo/redo.
 | M5 ✅ | Smart | OCR copy, QR/barcode chips, auto-redact suggestions |
 | M6 ✅ | Workflow | Toasts, pin to screen, history, drag-out, filename templates |
 | M7 ✅ | Ship | Velopack installer, onboarding, auto-update, performance pass vs budgets |
-| Later | Video | WGC frames → Media Foundation hardware H.264/HEVC, region/window recording, GIF export |
+| 2.0 | Video | Screen recording and video editor — see [PLAN-v2.md](PLAN-v2.md) (milestones M8–M14) |
 
 ---
 

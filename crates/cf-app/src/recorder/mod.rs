@@ -11,6 +11,7 @@ mod engine;
 mod glyphs;
 mod input;
 mod layers;
+mod lifecycle;
 mod output;
 mod save;
 mod webcam;
@@ -32,7 +33,6 @@ use cf_platform::paths::AppPaths;
 use cf_platform::record_frame::RegionFrame;
 use cf_platform::single_instance::{InstanceError, SingleInstance};
 use cf_render::Gpu;
-use cf_render::video::VideoSpec;
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
@@ -40,7 +40,7 @@ use winit::window::WindowId;
 
 use self::audio::Toggles;
 use self::bar::{BarState, Button};
-use self::engine::{AudioSettings, Control, Job};
+use self::engine::Control;
 use self::layers::{LayerSetup, Layers};
 use self::output::Files;
 use self::save::notify;
@@ -196,7 +196,17 @@ impl Recorder {
             area,
             self.monitor.work_area,
             self.state.features(),
-        )?;
+        );
+        let bar = match bar {
+            Ok(bar) => bar,
+            Err(err) => {
+                // Stop the layers now so the camera closes `webcam.mp4` before the
+                // project folder is deleted.
+                self.control.stop();
+                layers.finish(&mut Timeline::default(), 0);
+                return Err(err);
+            }
+        };
         let frame = RegionFrame::show(area, FRAME_WIDTH, 0x00E5_484D)
             .inspect_err(|err| tracing::warn!("no frame around the recorded area: {err}"))
             .ok();
@@ -229,38 +239,6 @@ impl Recorder {
             }),
         };
         Layers::start(event_loop, gpu, setup, &self.control)
-    }
-
-    fn job(&self) -> Job {
-        let recording = &self.config.recording;
-        let area = self.fitted.area;
-        let (width, height) = (
-            u32::try_from(area.width).unwrap_or(0),
-            u32::try_from(area.height).unwrap_or(0),
-        );
-        let fps = recording.frame_rate.fps();
-        let high = recording.quality == cf_core::config::VideoQuality::High;
-        Job {
-            monitor: self.monitor.handle,
-            crop: (
-                u32::try_from(self.fitted.crop.x).unwrap_or(0),
-                u32::try_from(self.fitted.crop.y).unwrap_or(0),
-            ),
-            video: VideoSpec {
-                width,
-                height,
-                fps,
-                bitrate: record::bitrate(width, height, fps, high),
-                hevc: recording.hevc,
-            },
-            cursor: recording.show_cursor,
-            file: self.files.screen.clone(),
-            audio: self.state.audio.then(|| AudioSettings {
-                toggles: Arc::clone(&self.toggles),
-                mic_device: recording.microphone_device.clone(),
-                folder: self.files.project.clone(),
-            }),
-        }
     }
 
     /// The countdown ended: recording time starts.
@@ -337,57 +315,6 @@ impl Recorder {
                 }
                 self.sync_layers();
             }
-        }
-    }
-
-    /// Stops recording; keeps the files when `keep`, else deletes them. Then exits.
-    fn finish(&mut self, event_loop: &ActiveEventLoop, keep: bool) {
-        if std::mem::replace(&mut self.finished, true) {
-            return;
-        }
-        self.control.stop();
-        let layers = self.live.take().map(|live| live.layers);
-        let result = self.engine.take().map_or(Ok(()), |engine| {
-            engine
-                .join()
-                .unwrap_or_else(|_| Err(anyhow::anyhow!("the recording thread panicked")))
-        });
-        let _ = ipc::post_request(ipc::Channel::Tray, STOPPED_CODE);
-        let mut timeline = self.timeline();
-        if let Some(layers) = layers {
-            let end = timeline.duration_ms;
-            layers.finish(&mut timeline, end);
-        }
-        let recorded = std::fs::metadata(&self.files.screen).is_ok_and(|m| m.len() > 0);
-        if keep && recorded {
-            save::deliver(&self.config, &self.files, &timeline, result.is_ok());
-        } else {
-            self.files.discard();
-            if let Err(err) = result {
-                notify("Recording failed", &format!("{err:#}"), None);
-            }
-        }
-        event_loop.exit();
-    }
-
-    /// The timeline of the recording just stopped, without the layers' logs.
-    fn timeline(&self) -> Timeline {
-        let recording = &self.config.recording;
-        let area = self.fitted.area;
-        let has = |name: &str| self.files.project.join(name).exists();
-        Timeline {
-            app_version: env!("CARGO_PKG_VERSION").into(),
-            width: u32::try_from(area.width).unwrap_or(0),
-            height: u32::try_from(area.height).unwrap_or(0),
-            fps: recording.frame_rate.fps(),
-            duration_ms: self.control.now_ms(),
-            pauses_ms: self.control.pauses_ms(),
-            system_audio: has("system.m4a"),
-            microphone: has("mic.m4a"),
-            show_clicks: recording.overlays.show_clicks,
-            keys: recording.overlays.keys,
-            stroke_fade_ms: recording.overlays.drawing_fade_ms(),
-            ..Timeline::default()
         }
     }
 

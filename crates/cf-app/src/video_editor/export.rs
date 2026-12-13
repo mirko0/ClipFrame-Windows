@@ -5,8 +5,8 @@
 use std::fs::File;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use anyhow::Context as _;
@@ -89,10 +89,14 @@ impl Progress {
     }
 }
 
+type Outcome = Arc<Mutex<Option<anyhow::Result<PathBuf>>>>;
+
 /// An export running in the background.
 pub struct Export {
     pub progress: Arc<Progress>,
-    thread: Option<JoinHandle<anyhow::Result<PathBuf>>>,
+    /// Filled by the thread before its last `notify`, so the wake always finds it.
+    outcome: Outcome,
+    thread: Option<JoinHandle<()>>,
 }
 
 impl Export {
@@ -102,7 +106,8 @@ impl Export {
     /// When the thread can't be started.
     pub fn start(job: ExportJob, notify: Waker) -> std::io::Result<Self> {
         let progress = Arc::new(Progress::default());
-        let shared = Arc::clone(&progress);
+        let outcome: Outcome = Arc::default();
+        let (shared, slot) = (Arc::clone(&progress), Arc::clone(&outcome));
         let thread = std::thread::Builder::new()
             .name("video-export".into())
             .spawn(move || {
@@ -111,30 +116,36 @@ impl Export {
                 if let Err(err) = &result {
                     tracing::warn!("export ended: {err:#}");
                 }
+                if let Ok(mut slot) = slot.lock() {
+                    *slot = Some(result);
+                }
                 notify();
-                result
             })?;
         Ok(Self {
             progress,
+            outcome,
             thread: Some(thread),
         })
     }
 
     /// The outcome, once the export has finished (then `None` again).
     pub fn take_result(&mut self) -> Option<anyhow::Result<PathBuf>> {
-        if !self.thread.as_ref()?.is_finished() {
-            return None;
+        let thread = self.thread.as_ref()?;
+        let result = self.outcome.lock().ok().and_then(|mut slot| slot.take());
+        let result = match result {
+            Some(result) => result,
+            None if thread.is_finished() => Err(anyhow::anyhow!("the export thread panicked")),
+            None => return None,
+        };
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join(); // it is past its last line
         }
-        let thread = self.thread.take()?;
-        Some(
-            thread
-                .join()
-                .unwrap_or_else(|_| Err(anyhow::anyhow!("the export thread panicked"))),
-        )
+        Some(result)
     }
 
     pub fn is_running(&self) -> bool {
-        self.thread.as_ref().is_some_and(|t| !t.is_finished())
+        let pending = self.outcome.lock().is_ok_and(|slot| slot.is_none());
+        pending && self.thread.as_ref().is_some_and(|t| !t.is_finished())
     }
 }
 

@@ -46,7 +46,8 @@ pub fn start(
         }),
         Err(err) => {
             tracing::warn!("no clicks or keys in this recording: {err}");
-            // The sender went with the failed hook, so the thread ends by itself.
+            // `InputLog::start` dropped the callback and its sender on failure, so the
+            // thread ends by itself.
             let _ = thread.join();
             None
         }

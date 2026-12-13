@@ -92,23 +92,30 @@ impl InputLog {
             *handler = Some(Arc::new(on_event));
         }
         let (ready_tx, ready_rx) = mpsc::channel();
-        let thread = thread::Builder::new()
+        let spawned = thread::Builder::new()
             .name("input-log".into())
-            .spawn(move || hook_thread(keys, &ready_tx))?;
-        match ready_rx.recv() {
-            Ok(Ok(thread_id)) => Ok(Self {
-                thread_id,
-                thread: Some(thread),
-            }),
-            Ok(Err(err)) => {
-                let _ = thread.join();
-                Err(std::io::Error::other(err))
+            .spawn(move || hook_thread(keys, &ready_tx));
+        let thread = spawned.inspect_err(|_| clear_handler())?;
+        let result = match ready_rx.recv() {
+            Ok(Ok(thread_id)) => {
+                return Ok(Self {
+                    thread_id,
+                    thread: Some(thread),
+                });
             }
-            Err(_) => {
-                let _ = thread.join();
-                Err(std::io::Error::other("the input hook thread ended"))
-            }
-        }
+            Ok(Err(err)) => Err(std::io::Error::other(err)),
+            Err(_) => Err(std::io::Error::other("the input hook thread ended")),
+        };
+        let _ = thread.join();
+        // Drop the callback so whatever it holds (a channel sender) is released.
+        clear_handler();
+        result
+    }
+}
+
+fn clear_handler() {
+    if let Ok(mut handler) = HANDLER.lock() {
+        *handler = None;
     }
 }
 
@@ -119,9 +126,7 @@ impl Drop for InputLog {
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
-        if let Ok(mut handler) = HANDLER.lock() {
-            *handler = None;
-        }
+        clear_handler();
     }
 }
 

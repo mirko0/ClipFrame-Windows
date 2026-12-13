@@ -99,6 +99,31 @@ pub fn reconcile(
         .collect()
 }
 
+/// Puts `edited` back into `list` at `slots` (ascending indices of the items that were
+/// being edited), keeping their place so step numbers don't change: the first ones
+/// replace the slots in order, slots left over are removed, extra items go at the end.
+/// Returns the indices the edited items now have.
+pub fn put_back<T>(list: &mut Vec<T>, slots: &[usize], edited: Vec<T>) -> Vec<usize> {
+    let kept = slots.len().min(edited.len());
+    let mut edited = edited.into_iter();
+    for (&slot, item) in slots.iter().zip(edited.by_ref()) {
+        if let Some(place) = list.get_mut(slot) {
+            *place = item;
+        }
+    }
+    for &slot in slots[kept..].iter().rev() {
+        if slot < list.len() {
+            list.remove(slot);
+        }
+    }
+    let mut ids = slots[..kept].to_vec();
+    for item in edited {
+        ids.push(list.len());
+        list.push(item);
+    }
+    ids
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -158,5 +183,27 @@ mod tests {
         assert_eq!(a.start, 2_000 - MIN_LEN_MS);
         a.set_end(0);
         assert_eq!(a.end, a.start + MIN_LEN_MS);
+    }
+
+    #[test]
+    fn edited_items_keep_their_place() {
+        let mut list = vec!['a', 'b', 'c', 'd'];
+        assert_eq!(put_back(&mut list, &[0, 2], vec!['A', 'C']), [0, 2]);
+        assert_eq!(list, ['A', 'b', 'C', 'd']);
+
+        // One of two removed: the later slot goes.
+        assert_eq!(put_back(&mut list, &[0, 2], vec!['X']), [0]);
+        assert_eq!(list, ['X', 'b', 'd']);
+
+        // A new item goes at the end.
+        assert_eq!(put_back(&mut list, &[1], vec!['B', 'N']), [1, 3]);
+        assert_eq!(list, ['X', 'B', 'd', 'N']);
+
+        // Everything removed.
+        assert_eq!(
+            put_back(&mut list, &[1, 3], Vec::new()),
+            Vec::<usize>::new()
+        );
+        assert_eq!(list, ['X', 'd']);
     }
 }

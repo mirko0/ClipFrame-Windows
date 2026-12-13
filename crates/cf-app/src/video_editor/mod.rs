@@ -200,7 +200,7 @@ impl VideoEditor {
     /// Saves the edit before the window closes.
     pub fn close(&mut self) {
         self.player.pause();
-        self.store_session();
+        self.flush_session();
         self.save();
     }
 

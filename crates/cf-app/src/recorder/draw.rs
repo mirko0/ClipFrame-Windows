@@ -28,6 +28,9 @@ const PEN_NOW: Pen = Pen {
 const FADE_OUT_MS: u64 = 400;
 /// Redraw interval while a stroke fades.
 const FADE_STEP: Duration = Duration::from_millis(33);
+/// A stroke is redrawn until this long after its fade starts (one step past the fade,
+/// so its last trace is cleared).
+const FADE_WINDOW_MS: u64 = FADE_OUT_MS + 33;
 
 /// The drawing layer and the strokes made on it.
 pub struct Drawing {
@@ -166,13 +169,22 @@ impl Drawing {
             .strokes
             .iter()
             .map(|s| s.end() + self.fade_ms)
-            .filter(|fade_at| now < fade_at + FADE_OUT_MS)
+            .filter(|fade_at| now < fade_at + FADE_WINDOW_MS)
             .min()?;
         Some(if next <= now {
             Instant::now() + FADE_STEP
         } else {
             Instant::now() + Duration::from_millis(next - now)
         })
+    }
+
+    /// Whether a stroke is fading at recording time `now`, so the layer needs a redraw.
+    pub fn is_fading(&self, now: u64) -> bool {
+        self.fade_ms != 0
+            && self.strokes.iter().any(|s| {
+                let fade_at = s.end() + self.fade_ms;
+                (fade_at..fade_at + FADE_WINDOW_MS).contains(&now)
+            })
     }
 
     /// The strokes drawn, for `timeline.json`.

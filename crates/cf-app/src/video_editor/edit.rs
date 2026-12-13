@@ -108,12 +108,13 @@ impl VideoEditor {
             edited = true;
         }
         if edited {
+            let cut = (self.pointer.before.as_ref())
+                .is_some_and(|before| before.sequence != self.project.sequence);
             self.player.set_duration(self.project.sequence.duration());
             self.commit();
-            // A trim can leave the play position past the new end.
-            let end = self.project.sequence.duration();
-            if self.ui.position > end {
-                self.seek(end);
+            // A trim maps the play position to another moment (or past the end).
+            if cut {
+                self.seek(self.ui.position.min(self.project.sequence.duration()));
             }
         }
         self.pointer.before = None;
@@ -126,7 +127,10 @@ impl VideoEditor {
         }
         let held = crate::modifiers::held();
         let typing = self.session.state.is_typing();
-        self.pointer.before = Some(self.project.clone());
+        if !self.timeline.is_dragging() && !self.pointer.drawing {
+            // Mid-drag, `before` already holds the state from before the drag.
+            self.pointer.before = Some(self.project.clone());
+        }
         match &event.logical_key {
             Key::Named(NamedKey::Escape) => return self.escape(),
             Key::Named(NamedKey::Enter) if typing && held.shift_key() => {
@@ -141,20 +145,8 @@ impl VideoEditor {
             }
             Key::Named(NamedKey::Space) => self.toggle_play(),
             Key::Named(NamedKey::Delete | NamedKey::Backspace) => self.delete(),
-            Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowRight) => {
-                let step = if held.shift_key() {
-                    1_000
-                } else {
-                    FRAME_STEP_MS
-                };
-                let now = self.ui.position;
-                let to = if event.logical_key == Key::Named(NamedKey::ArrowLeft) {
-                    now.saturating_sub(step)
-                } else {
-                    now + step
-                };
-                self.seek(to);
-            }
+            Key::Named(NamedKey::ArrowLeft) => self.step(false, held.shift_key()),
+            Key::Named(NamedKey::ArrowRight) => self.step(true, held.shift_key()),
             Key::Character(c) if held.control_key() => match c.as_str() {
                 "z" | "Z" if held.shift_key() => self.redo(),
                 "z" | "Z" => self.undo(),
@@ -171,6 +163,17 @@ impl VideoEditor {
         }
         self.window.request_redraw();
         Outcome::Continue
+    }
+
+    /// Moves a frame (a second with `big`) forward or back.
+    fn step(&mut self, forward: bool, big: bool) {
+        let step = if big { 1_000 } else { FRAME_STEP_MS };
+        let now = self.ui.position;
+        self.seek(if forward {
+            now + step
+        } else {
+            now.saturating_sub(step)
+        });
     }
 
     fn escape(&mut self) -> Outcome {
@@ -195,7 +198,7 @@ impl VideoEditor {
                 self.session.state.set_tool(tool);
             }
             Hit::Crop => {
-                self.player.pause();
+                self.stop_playing();
                 self.ui.cropping = !self.ui.cropping;
             }
             Hit::Undo => self.undo(),
@@ -215,6 +218,7 @@ impl VideoEditor {
                 let suggested = zoom::suggest(&e.media.timeline, e.media.duration());
                 let found = !suggested.is_empty();
                 e.project.zooms = suggested;
+                e.timeline.selected_zoom = None;
                 if !found {
                     e.say("No clicks to zoom on");
                 }
@@ -234,7 +238,7 @@ impl VideoEditor {
 
     /// Applies `change` as one undoable edit when it reports a change.
     fn edit(&mut self, change: impl FnOnce(&mut Self) -> bool) {
-        self.store_session();
+        self.flush_session();
         let before = self.project.clone();
         if change(self) {
             self.pointer.before = Some(before);
@@ -256,13 +260,14 @@ impl VideoEditor {
     }
 
     fn undo(&mut self) {
-        self.store_session();
+        self.flush_session();
         if self.history.undo(&mut self.project) {
             self.after_history();
         }
     }
 
     fn redo(&mut self) {
+        self.flush_session();
         if self.history.redo(&mut self.project) {
             self.after_history();
         }
@@ -291,7 +296,7 @@ impl VideoEditor {
             self.player.pause();
             self.paused();
         } else {
-            self.store_session();
+            self.flush_session();
             self.player
                 .play(&self.project.sequence, &self.project.audio);
         }
@@ -307,7 +312,7 @@ impl VideoEditor {
 
     /// Moves to output time `out`.
     pub(super) fn seek(&mut self, out: u64) {
-        self.store_session();
+        self.flush_session();
         let out = out.min(self.project.sequence.duration());
         self.player
             .seek(out, &self.project.sequence, &self.project.audio);
@@ -318,6 +323,26 @@ impl VideoEditor {
             self.session.load(&self.project, source);
         }
         self.window.request_redraw();
+    }
+
+    /// Stores edited annotations as their own undo step (text typed so far, say).
+    pub(super) fn flush_session(&mut self) {
+        if !self.session.changed(&self.project) {
+            return;
+        }
+        let before = self.project.clone();
+        if self.store_session() {
+            self.history.record(before, &self.project);
+            self.save();
+        }
+    }
+
+    /// Pauses playback, if playing, and shows the annotations where it stopped.
+    fn stop_playing(&mut self) {
+        if self.player.is_playing() {
+            self.player.pause();
+            self.paused();
+        }
     }
 
     /// Moves edited annotations into the project; returns whether they changed.
@@ -333,7 +358,7 @@ impl VideoEditor {
     }
 
     fn save_now(&mut self) {
-        self.store_session();
+        self.flush_session();
         self.save();
         self.say("Saved");
     }
@@ -342,8 +367,8 @@ impl VideoEditor {
         if self.is_exporting() {
             return;
         }
-        self.player.pause();
-        self.store_session();
+        self.stop_playing();
+        self.flush_session();
         self.save();
         let job = ExportJob {
             out: export::default_output(&self.media, format),

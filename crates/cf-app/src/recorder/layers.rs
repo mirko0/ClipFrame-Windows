@@ -127,9 +127,7 @@ impl Layers {
     /// Redraws fading drawings.
     pub fn on_timer(&mut self, now: u64) {
         if let Some(drawing) = self.drawing.as_mut()
-            && drawing
-                .next_redraw(now)
-                .is_some_and(|at| at <= Instant::now())
+            && drawing.is_fading(now)
         {
             drawing.render(now);
         }

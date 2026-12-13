@@ -3,7 +3,7 @@
 //! and stored back with their time ranges. Undo is the project's, not the state's.
 
 use cf_core::annotate::{EditorState, Style, Tool};
-use cf_core::video::annotations::reconcile;
+use cf_core::video::annotations::{put_back, reconcile};
 use cf_core::video::{Project, TimedAnnotation};
 
 /// Tools offered on video (crop, copy-text and similar have no meaning there).
@@ -88,17 +88,8 @@ impl Session {
             .filter_map(|&i| project.annotations.get(i).cloned())
             .collect();
         let edited = reconcile(&old, self.state.document().items(), self.at, duration);
-        let mut kept: Vec<TimedAnnotation> = project
-            .annotations
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| !self.ids.contains(i))
-            .map(|(_, a)| a.clone())
-            .collect();
-        // The edited items now sit at the end, in the state's order.
-        self.ids = (kept.len()..kept.len() + edited.len()).collect();
-        kept.extend(edited);
-        project.annotations = kept;
+        // In place, so Step numbers (counted by position) stay put.
+        self.ids = put_back(&mut project.annotations, &self.ids, edited);
         true
     }
 

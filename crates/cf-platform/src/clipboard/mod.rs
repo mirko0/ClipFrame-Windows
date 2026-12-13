@@ -1,7 +1,8 @@
 //! Putting captures on the clipboard as both PNG (keeps transparency in modern apps) and
-//! `CF_DIBV5` (understood everywhere).
+//! `CF_DIBV5` (understood everywhere), and files as a file drop.
 
 mod dib;
+mod files;
 
 use std::thread;
 use std::time::Duration;
@@ -19,6 +20,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::w;
 
 pub use dib::dibv5_bytes;
+pub use files::set_files;
 
 /// Another app may hold the clipboard briefly; retry this many times, 15 ms apart.
 const OPEN_ATTEMPTS: u32 = 10;

@@ -328,6 +328,7 @@ dependencies = [
  "dirs",
  "raw-window-handle",
  "thiserror 2.0.21",
+ "tracing",
  "windows",
  "windows-core",
 ]

@@ -22,6 +22,8 @@ pub enum Channel {
     Helper,
     /// The tray process (e.g. "settings changed").
     Tray,
+    /// A running screen recorder (stop, pause).
+    Recorder,
     /// Used only by tests, so they never reach a real, running ClipFrame.
     #[cfg(test)]
     Test,
@@ -32,6 +34,7 @@ impl Channel {
         match self {
             Self::Helper => w!("ClipFrame.CaptureHelper"),
             Self::Tray => w!("ClipFrame.Tray"),
+            Self::Recorder => w!("ClipFrame.Recorder"),
             #[cfg(test)]
             Self::Test => w!("ClipFrame.Test"),
         }

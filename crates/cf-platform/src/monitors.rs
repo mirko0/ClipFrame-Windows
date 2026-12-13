@@ -19,6 +19,8 @@ pub struct MonitorInfo {
     pub work_area: Rect,
     /// Whether this is the primary monitor.
     pub is_primary: bool,
+    /// The `HMONITOR` value (valid until the display configuration changes).
+    pub handle: isize,
 }
 
 /// Lists all monitors (requires per-monitor DPI awareness for physical coordinates, which
@@ -66,6 +68,7 @@ fn monitor_info(monitor: HMONITOR) -> windows::core::Result<MonitorInfo> {
         rect: to_rect(info.rcMonitor),
         work_area: to_rect(info.rcWork),
         is_primary: info.dwFlags & PRIMARY_FLAG != 0,
+        handle: monitor.0 as isize,
     })
 }
 
@@ -102,6 +105,7 @@ mod tests {
             rect: Rect::new(-1920, 200, 1920, 1080),
             work_area: Rect::default(),
             is_primary: false,
+            handle: 0,
         };
         let b = MonitorInfo {
             rect: Rect::new(0, 0, 2560, 1440),

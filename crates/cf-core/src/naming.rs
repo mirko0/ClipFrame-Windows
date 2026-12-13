@@ -51,6 +51,17 @@ impl Naming {
         source: &Source,
         exists: impl Fn(&Path) -> bool,
     ) -> PathBuf {
+        self.path_with_extension((dir, "png"), time, source, exists)
+    }
+
+    /// Like [`Self::path`], in `dir` with another file `extension` (without the dot).
+    pub fn path_with_extension(
+        &self,
+        (dir, extension): (&Path, &str),
+        time: LocalDateTime,
+        source: &Source,
+        exists: impl Fn(&Path) -> bool,
+    ) -> PathBuf {
         let dir = if self.date_folders {
             dir.join(format!("{:04}-{:02}", time.year, time.month))
         } else {
@@ -61,7 +72,7 @@ impl Naming {
         } else {
             &self.template
         };
-        let file = |n| format!("{}.png", render(template, time, source, n));
+        let file = |n| format!("{}.{extension}", render(template, time, source, n));
         if template.contains("{n}")
             && let Some(free) = (1..10_000)
                 .map(|n| dir.join(file(Some(n))))

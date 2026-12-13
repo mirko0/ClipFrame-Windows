@@ -5,6 +5,7 @@
 use anyhow::Context as _;
 use cf_core::capture_request::CaptureRequest;
 use cf_core::config::Config;
+use cf_core::record::RecorderCommand;
 use cf_core::state::AppState;
 use cf_platform::ipc::{self, RequestWindow};
 use cf_platform::paths::AppPaths;
@@ -22,7 +23,7 @@ use crate::helper_client;
 use crate::hotkeys::HotkeyService;
 use crate::settings::load_config;
 use crate::tray::Tray;
-use crate::{prefs, updates};
+use crate::{prefs, recorder, updates};
 
 /// Events forwarded into the winit loop from the hotkey and tray crates.
 #[derive(Debug)]
@@ -106,6 +107,8 @@ struct App {
     update: Option<updates::Ready>,
     /// Started without opening the main window (`--background`).
     background: bool,
+    /// A recording is running (its pause hotkey is registered).
+    recording: bool,
 }
 
 impl App {
@@ -120,6 +123,7 @@ impl App {
             remote: None,
             update: None,
             background,
+            recording: false,
         }
     }
 
@@ -220,6 +224,10 @@ impl App {
             }
             prefs::RESUME_HOTKEYS_CODE => self.apply_hotkeys(),
             SHOW_HOME_CODE => helper_client::request(CaptureRequest::Home),
+            recorder::STARTED_CODE | recorder::STOPPED_CODE => {
+                self.recording = code == recorder::STARTED_CODE;
+                self.apply_hotkeys();
+            }
             updates::CHECK_CODE => self.check_for_updates(true),
             prefs::RELOAD_CODE => {
                 tracing::debug!("settings changed in the settings window");
@@ -244,7 +252,10 @@ impl App {
         let Some(services) = self.services.as_mut() else {
             return;
         };
-        let failures = services.hotkeys.apply(&self.config.hotkeys);
+        let failures =
+            services
+                .hotkeys
+                .apply(&self.config.hotkeys, &self.config.recording, self.recording);
         for failure in &failures {
             tracing::warn!(
                 hotkey = %failure.hotkey, action = ?failure.action,
@@ -304,6 +315,14 @@ impl App {
         match action {
             Action::Capture => helper_client::request(CaptureRequest::Interactive),
             Action::RepeatLast => helper_client::request(CaptureRequest::RepeatLast),
+            Action::Record => {
+                if !recorder::client::send(RecorderCommand::Stop) {
+                    helper_client::request(CaptureRequest::Record);
+                }
+            }
+            Action::PauseRecording => {
+                recorder::client::send(RecorderCommand::TogglePause);
+            }
             Action::OpenRecent(index) => {
                 helper_client::request(CaptureRequest::OpenRecent(index));
             }

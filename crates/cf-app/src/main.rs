@@ -17,6 +17,7 @@ mod logging;
 mod modifiers;
 mod pin;
 mod prefs;
+mod recorder;
 mod settings;
 mod skin;
 mod tray;
@@ -45,11 +46,23 @@ enum Role {
         background: bool,
     },
     Helper(CaptureRequest),
+    /// Records this area (physical desktop pixels).
+    Recorder(cf_core::geometry::Rect),
 }
 
 impl Role {
     fn from_args(mut args: impl Iterator<Item = String>) -> Self {
         match args.next() {
+            Some(flag) if flag == recorder::FLAG => {
+                match args
+                    .next()
+                    .as_deref()
+                    .and_then(cf_core::record::parse_region)
+                {
+                    Some(region) => Self::Recorder(region),
+                    None => Self::Tray { background: true },
+                }
+            }
             Some(flag) if flag == helper::FLAG => {
                 let request = args.next().and_then(|a| CaptureRequest::from_arg(&a));
                 Self::Helper(request.unwrap_or(CaptureRequest::Interactive))
@@ -65,6 +78,7 @@ impl Role {
         match self {
             Self::Tray { .. } => "clipframe",
             Self::Helper(_) => "clipframe-helper",
+            Self::Recorder(_) => "clipframe-recorder",
         }
     }
 }
@@ -88,6 +102,7 @@ fn main() -> ExitCode {
     let result = match role {
         Role::Tray { background } => run_tray(paths, background),
         Role::Helper(request) => helper::run(paths, request),
+        Role::Recorder(region) => recorder::run(&paths, region),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

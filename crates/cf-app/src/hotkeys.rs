@@ -1,6 +1,6 @@
 //! Registers the configured global hotkeys and maps hotkey ids back to actions.
 
-use cf_core::config::HotkeyConfig;
+use cf_core::config::{HotkeyConfig, RecordingConfig};
 use cf_core::hotkey::{Hotkey, Modifiers};
 use global_hotkey::GlobalHotKeyManager;
 use global_hotkey::hotkey::{Code, HotKey, Modifiers as NativeModifiers};
@@ -34,12 +34,23 @@ impl HotkeyService {
         })
     }
 
-    /// Replaces all registrations with the hotkeys in `config`; returns those that failed.
-    pub fn apply(&mut self, config: &HotkeyConfig) -> Vec<RegistrationFailure> {
+    /// Replaces all registrations with the hotkeys in `config` (plus the pause hotkey while
+    /// `recording`); returns those that failed.
+    pub fn apply(
+        &mut self,
+        config: &HotkeyConfig,
+        recording_config: &RecordingConfig,
+        recording: bool,
+    ) -> Vec<RegistrationFailure> {
         self.unregister_all();
         let wanted = [
             (Some(config.capture), Action::Capture),
             (config.repeat_last, Action::RepeatLast),
+            (recording_config.hotkey, Action::Record),
+            (
+                recording_config.pause_hotkey.filter(|_| recording),
+                Action::PauseRecording,
+            ),
         ];
         wanted
             .into_iter()

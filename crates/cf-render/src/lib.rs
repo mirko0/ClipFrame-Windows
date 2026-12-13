@@ -17,6 +17,7 @@ mod keep_alive;
 mod kit;
 mod offscreen;
 mod surface;
+pub mod video;
 
 pub use canvas::{Canvas, Color, LineDash, RectF, Stroke, TextBlock};
 pub use gpu::{Gpu, GpuError};

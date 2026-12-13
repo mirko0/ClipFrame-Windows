@@ -7,6 +7,10 @@ pub enum Action {
     Capture,
     /// Capture the previously selected region again.
     RepeatLast,
+    /// Choose an area and record it, or stop the running recording.
+    Record,
+    /// Pause or resume the running recording.
+    PauseRecording,
     /// Open the captures folder in Explorer.
     OpenCapturesFolder,
     /// Open the main window (home page).

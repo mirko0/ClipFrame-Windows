@@ -35,6 +35,8 @@ pub mod monitors;
 #[cfg(windows)]
 pub mod ocr;
 #[cfg(windows)]
+pub mod record_frame;
+#[cfg(windows)]
 pub mod screen_capture;
 #[cfg(windows)]
 pub mod single_instance;

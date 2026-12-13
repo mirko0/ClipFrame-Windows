@@ -29,6 +29,8 @@ pub mod folder_picker;
 #[cfg(windows)]
 pub mod foreground;
 #[cfg(windows)]
+pub mod input_log;
+#[cfg(windows)]
 pub mod ipc;
 #[cfg(windows)]
 pub mod keyboard;

@@ -23,6 +23,7 @@ windows = { workspace = true, features = [
     "Graphics_Imaging",
     "Win32_Devices_FunctionDiscovery",
     "Win32_Media_Audio",
+    "Win32_System_Performance",
     "Win32_Media_Multimedia",
     "Win32_System_Com_StructuredStorage",
     "Win32_UI_Shell_PropertiesSystem",

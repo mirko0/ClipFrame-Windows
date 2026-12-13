@@ -3,8 +3,10 @@
 
 pub mod audio;
 mod clock;
+pub mod keys;
 mod pacer;
 mod region;
+pub mod timeline;
 
 pub use clock::RecordClock;
 pub use pacer::FramePacer;

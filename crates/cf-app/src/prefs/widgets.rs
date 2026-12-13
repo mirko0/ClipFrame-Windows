@@ -28,7 +28,7 @@ pub fn toggle(canvas: &Canvas<'_>, control: RectF, on: bool, s: f32) {
     }
 }
 
-pub fn choice(canvas: &Canvas<'_>, control: RectF, options: &[&str], look: &RowLook<'_>, s: f32) {
+pub fn choice(canvas: &Canvas<'_>, control: RectF, look: &RowLook<'_>, s: f32) {
     canvas.fill_rounded(
         control,
         6.0 * s,
@@ -38,7 +38,7 @@ pub fn choice(canvas: &Canvas<'_>, control: RectF, options: &[&str], look: &RowL
         Value::Choice(i) => *i,
         _ => 0,
     };
-    let text = options.get(index).copied().unwrap_or("");
+    let text = look.options.get(index).copied().unwrap_or("");
     centered(canvas, text, control, 14.0 * s, ink());
     for (glyph, x) in [
         ("‹", control.x + 16.0 * s),

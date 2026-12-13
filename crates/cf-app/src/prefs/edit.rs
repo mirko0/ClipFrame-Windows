@@ -2,17 +2,35 @@
 //! window opens.
 
 use cf_core::hotkey::{Hotkey, Key, Modifiers};
+use cf_core::naming::{self, Source};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::KeyEvent;
 use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::{Key as LogicalKey, NamedKey, PhysicalKey};
 use winit::window::{Window, WindowButtons};
 
-use super::model::{Kind, Value};
+use super::model::{Field, Kind, Value};
 use super::view::{self, Mode};
 use super::{Focus, PrefsWindow};
 
 impl PrefsWindow {
+    /// A row's hint; the file-name row shows an example of the current template.
+    pub(super) fn hint(&self, field: Field, hint: &'static str) -> String {
+        if field != Field::FileName {
+            return hint.to_owned();
+        }
+        let template = match &self.focus {
+            Some(Focus::Text { text, .. }) => text.as_str(),
+            _ => &self.config.output.file_name,
+        };
+        let example = Source {
+            app: "chrome".into(),
+            title: "Example page".into(),
+        };
+        let name = naming::render(template, cf_platform::time::local_now(), &example, Some(1));
+        format!("e.g. {name}.png\n{hint}")
+    }
+
     pub(super) fn record_hotkey(&mut self, row: usize, event: &KeyEvent) {
         let Some(field) = self.field(row) else { return };
         let optional = matches!(field.kind(), Kind::Hotkey { optional: true });

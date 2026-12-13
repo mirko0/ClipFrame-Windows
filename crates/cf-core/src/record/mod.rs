@@ -1,6 +1,7 @@
 //! Screen recording logic that needs no platform: the pause-aware recording clock, fitting
 //! a selection to what the encoder accepts, bitrates and the recorder's command line.
 
+pub mod audio;
 mod clock;
 mod pacer;
 mod region;

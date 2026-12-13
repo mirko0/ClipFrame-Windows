@@ -11,6 +11,8 @@ pub mod shell;
 #[cfg(windows)]
 pub mod animation;
 #[cfg(windows)]
+pub mod audio;
+#[cfg(windows)]
 pub mod clipboard;
 #[cfg(windows)]
 pub mod color_dialog;

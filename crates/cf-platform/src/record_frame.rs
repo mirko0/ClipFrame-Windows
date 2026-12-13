@@ -5,7 +5,9 @@
 use cf_core::geometry::Rect;
 use windows::Win32::Foundation::{COLORREF, HWND};
 use windows::Win32::Graphics::Gdi::{CreateSolidBrush, HBRUSH};
-use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_HIDDEN, SetFileAttributesW};
+use windows::Win32::Storage::FileSystem::{
+    FILE_ATTRIBUTE_HIDDEN, GetDiskFreeSpaceExW, SetFileAttributesW,
+};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, LWA_ALPHA, RegisterClassExW, SW_SHOWNOACTIVATE,
@@ -29,6 +31,22 @@ pub fn exclude_from_capture(hwnd: isize) -> bool {
 pub fn hide(path: &std::path::Path) -> windows::core::Result<()> {
     // SAFETY: the path string lives for the call.
     unsafe { SetFileAttributesW(&HSTRING::from(path.as_os_str()), FILE_ATTRIBUTE_HIDDEN) }
+}
+
+/// Bytes free for the current user on the drive holding `path`; `None` when unknown.
+pub fn free_bytes(path: &std::path::Path) -> Option<u64> {
+    let mut free = 0_u64;
+    // SAFETY: the path string lives for the call; `free` is a valid out-pointer.
+    unsafe {
+        GetDiskFreeSpaceExW(
+            &HSTRING::from(path.as_os_str()),
+            Some(&raw mut free),
+            None,
+            None,
+        )
+    }
+    .ok()
+    .map(|()| free)
 }
 
 /// A coloured frame just outside a screen region: four click-through, topmost strips that

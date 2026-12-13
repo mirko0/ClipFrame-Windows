@@ -3,6 +3,7 @@
 //! recording. Started by the capture helper once the area is chosen; steered by the bar,
 //! by the tray's hotkeys (messages on [`ipc::Channel::Recorder`]) and exits when done.
 
+mod audio;
 mod bar;
 pub mod client;
 mod engine;
@@ -11,6 +12,7 @@ mod output;
 mod window;
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -30,8 +32,9 @@ use winit::event::{ElementState, MouseButton, StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::window::WindowId;
 
+use self::audio::Toggles;
 use self::bar::{BarState, Button};
-use self::engine::{Control, Job};
+use self::engine::{AudioSettings, Control, Job};
 use self::output::Files;
 use self::window::BarWindow;
 use crate::settings;
@@ -73,6 +76,11 @@ pub fn run(paths: &AppPaths, region: Rect) -> anyhow::Result<()> {
     let rects: Vec<Rect> = monitors.iter().map(|m| m.rect).collect();
     let fitted = record::fit(region, &rects).context("the area is on no monitor")?;
     let files = Files::prepare(&config, paths, &cf_platform::foreground::source())?;
+    if let Err(err) = check_space(&files) {
+        files.discard();
+        notify("Not enough disk space to record", &format!("{err:#}"), None);
+        return Err(err);
+    }
     tracing::info!(?fitted, project = %files.project.display(), "recording requested");
     let event_loop = EventLoop::<RecorderEvent>::with_user_event()
         .build()
@@ -92,6 +100,7 @@ struct Recorder {
     monitor: MonitorInfo,
     proxy: EventLoopProxy<RecorderEvent>,
     control: Arc<Control>,
+    toggles: Arc<Toggles>,
     engine: Option<JoinHandle<anyhow::Result<()>>>,
     gpu: Option<Gpu>,
     bar: Option<BarWindow>,
@@ -118,10 +127,14 @@ impl Recorder {
             paused: false,
             mic: config.recording.microphone,
             system: config.recording.system_audio,
-            audio: false,
+            audio: config.recording.microphone || config.recording.system_audio,
             hover: None,
         };
         let palette = Palette::of(config.appearance.look);
+        let toggles = Arc::new(Toggles {
+            system: state.system.into(),
+            mic: state.mic.into(),
+        });
         Self {
             config,
             files,
@@ -129,6 +142,7 @@ impl Recorder {
             monitor,
             proxy,
             control: Arc::new(Control::default()),
+            toggles,
             engine: None,
             gpu: None,
             bar: None,
@@ -202,6 +216,11 @@ impl Recorder {
             },
             cursor: recording.show_cursor,
             file: self.files.screen.clone(),
+            audio: self.state.audio.then(|| AudioSettings {
+                toggles: Arc::clone(&self.toggles),
+                mic_device: recording.microphone_device.clone(),
+                folder: self.files.project.clone(),
+            }),
         }
     }
 
@@ -237,7 +256,18 @@ impl Recorder {
             Button::Pause => self.command(event_loop, RecorderCommand::TogglePause),
             Button::Stop => self.command(event_loop, RecorderCommand::Stop),
             Button::Cancel => self.command(event_loop, RecorderCommand::Cancel),
-            Button::Mic | Button::System => {}
+            Button::Mic => {
+                self.state.mic = !self.state.mic;
+                self.toggles.mic.store(self.state.mic, Ordering::Relaxed);
+                self.redraw();
+            }
+            Button::System => {
+                self.state.system = !self.state.system;
+                self.toggles
+                    .system
+                    .store(self.state.system, Ordering::Relaxed);
+                self.redraw();
+            }
         }
     }
 
@@ -356,6 +386,27 @@ impl Recorder {
         self.state.elapsed = elapsed;
         (!paused).then(|| now + Duration::from_millis(1000 - u64::from(elapsed.subsec_millis())))
     }
+}
+
+/// Below this, recording doesn't start.
+const MIN_FREE: u64 = 500 << 20;
+/// Below this, a warning is logged (about ten minutes of 1080p).
+const LOW_FREE: u64 = 2 << 30;
+
+fn check_space(files: &Files) -> anyhow::Result<()> {
+    let Some(free) = cf_platform::record_frame::free_bytes(&files.project) else {
+        return Ok(());
+    };
+    let mb = free >> 20;
+    anyhow::ensure!(
+        free >= MIN_FREE,
+        "only {mb} MB free on the drive of {}",
+        files.project.display()
+    );
+    if free < LOW_FREE {
+        tracing::warn!(mb, "little disk space left for recording");
+    }
+    Ok(())
 }
 
 fn saved_toast(video: &std::path::Path, complete: bool) {

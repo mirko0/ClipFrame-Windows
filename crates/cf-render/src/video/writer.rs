@@ -64,6 +64,12 @@ pub enum Container {
     Plain,
 }
 
+// SAFETY: the sink writer is free-threaded (created in the process-wide MTA, see
+// `device::start_media`) and the textures belong to a multithread-protected device, so the
+// writer may move to (and be locked by) another thread; it is never used concurrently
+// without a lock because every method takes `&mut self`.
+unsafe impl Send for Mp4Writer {}
+
 impl Mp4Writer {
     /// Creates `path` with a video stream (frames from `device`) and/or an audio stream.
     /// Tries the GPU path first, then system-memory frames.

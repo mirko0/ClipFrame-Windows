@@ -119,7 +119,7 @@ pub fn paint(canvas: &Canvas<'_>, state: &BarState, palette: &Palette, s: f32) {
     let painter = Painter { canvas, palette, s };
     painter.label(state);
     for (button, rect) in layout_buttons(state.audio, s).1 {
-        if state.countdown.is_some() && button != Button::Cancel {
+        if state.countdown.is_some() && matches!(button, Button::Pause | Button::Stop) {
             continue;
         }
         if state.hover == Some(button) {
@@ -257,22 +257,63 @@ mod preview {
     #[test]
     #[ignore = "needs a GPU; writes preview images"]
     fn render_previews() {
-        let Ok(dir) = std::env::var("CF_BAR_PREVIEW") else { return };
+        let Ok(dir) = std::env::var("CF_BAR_PREVIEW") else {
+            return;
+        };
         let gpu = cf_render::Gpu::new().unwrap();
         let s = 1.5;
         for look in cf_core::config::Look::ALL {
             let palette = Palette::of(look);
             let states = [
-                ("countdown", BarState { countdown: Some(3), elapsed: Duration::ZERO, paused: false, mic: true, system: true, audio: true, hover: None }),
-                ("recording", BarState { countdown: None, elapsed: Duration::from_secs(83), paused: false, mic: false, system: true, audio: true, hover: Some(Button::Stop) }),
-                ("paused", BarState { countdown: None, elapsed: Duration::from_secs(3725), paused: true, mic: true, system: false, audio: true, hover: None }),
+                (
+                    "countdown",
+                    BarState {
+                        countdown: Some(3),
+                        elapsed: Duration::ZERO,
+                        paused: false,
+                        mic: true,
+                        system: true,
+                        audio: true,
+                        hover: None,
+                    },
+                ),
+                (
+                    "recording",
+                    BarState {
+                        countdown: None,
+                        elapsed: Duration::from_secs(83),
+                        paused: false,
+                        mic: false,
+                        system: true,
+                        audio: true,
+                        hover: Some(Button::Stop),
+                    },
+                ),
+                (
+                    "paused",
+                    BarState {
+                        countdown: None,
+                        elapsed: Duration::from_secs(3725),
+                        paused: true,
+                        mic: true,
+                        system: false,
+                        audio: true,
+                        hover: None,
+                    },
+                ),
             ];
             for (name, state) in states {
-                let size = size(state.audio, s);
-                let image = cf_render::render_to_image(&gpu, size, |canvas| paint(canvas, &state, &palette, s)).unwrap();
-                let png = cf_core::encode::png(&image).unwrap();
+                let png = render(&gpu, &state, &palette, s);
                 std::fs::write(format!("{dir}/bar-{look:?}-{name}.png"), png).unwrap();
             }
         }
+    }
+
+    fn render(gpu: &cf_render::Gpu, state: &BarState, palette: &Palette, s: f32) -> Vec<u8> {
+        let size = size(state.audio, s);
+        let image =
+            cf_render::render_to_image(gpu, size, |canvas| paint(canvas, state, palette, s))
+                .unwrap();
+        cf_core::encode::png(&image).unwrap()
     }
 }

@@ -68,6 +68,7 @@ impl VideoEditor {
     }
 
     pub(super) fn pressed(&mut self) -> Outcome {
+        self.sync_pointer();
         let p = self.pointer.at;
         let layout = self.layout();
         self.pointer.before = Some(self.project.clone());
@@ -94,6 +95,21 @@ impl VideoEditor {
         }
         self.window.request_redraw();
         Outcome::Continue
+    }
+
+    /// Takes the pointer position from Windows: a click on a window that wasn't active
+    /// (just opened, or behind another) can arrive before any move event, which would
+    /// leave the press at a stale position.
+    fn sync_pointer(&mut self) {
+        let (Some(screen), Ok(origin)) = (
+            cf_platform::cursor::position(),
+            self.window.inner_position(),
+        ) else {
+            return;
+        };
+        #[allow(clippy::cast_precision_loss)] // window pixels
+        let at = ((screen.x - origin.x) as f32, (screen.y - origin.y) as f32);
+        self.pointer.at = at;
     }
 
     pub(super) fn released(&mut self) {

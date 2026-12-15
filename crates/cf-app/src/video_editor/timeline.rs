@@ -322,7 +322,24 @@ fn clips(canvas: &Canvas<'_>, rows: &Rows, s: f32, view: &View<'_>) {
             (xb - xa - 2.0 * s).max(1.0),
             rows.clips.h,
         );
-        canvas.fill_rounded(r, 6.0 * s, p.raised);
+        // Tinted with the accent so the clip stands out from the panel in both looks.
+        canvas.fill_rounded(
+            r,
+            6.0 * s,
+            Color {
+                a: 0.14,
+                ..p.accent
+            },
+        );
+        let edge = Stroke {
+            width: s,
+            color: Color {
+                a: 0.45,
+                ..p.accent
+            },
+            dash: LineDash::Solid,
+        };
+        canvas.stroke_rounded(r, 6.0 * s, &edge);
         waveform(canvas, r, rows, view);
         if (clip.speed - 1.0).abs() > f32::EPSILON
             && let Some(block) = canvas.text_sized(&format!("{}×", clip.speed), 11.0 * s, true)

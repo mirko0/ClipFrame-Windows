@@ -21,6 +21,21 @@ pub struct Entry {
     pub counter: u32,
 }
 
+/// Extension of the small text file beside a history PNG that makes it a recording: it
+/// holds the path of the recording's project folder (the PNG is its thumbnail).
+pub const VIDEO_LINK_EXTENSION: &str = "cfrec";
+
+/// The recording link beside history PNG `png` (it may not exist).
+pub fn video_link(png: &Path) -> PathBuf {
+    png.with_extension(VIDEO_LINK_EXTENSION)
+}
+
+/// The project folder named by a recording link's text.
+pub fn parse_video_link(text: &str) -> Option<PathBuf> {
+    let line = text.lines().next()?.trim();
+    (!line.is_empty()).then(|| PathBuf::from(line))
+}
+
 /// The history file name for a capture taken at `t`, e.g. `2026-11-21 15.38.20.png`.
 pub fn file_name(t: LocalDateTime) -> String {
     format!(
@@ -88,6 +103,11 @@ pub fn label(entry: &Entry, now: LocalDateTime, size: Option<(u32, u32)>) -> Str
         Some((w, h)) => format!("{when}  ·  {w} × {h}"),
         None => when,
     }
+}
+
+/// Menu label of a recording's entry: its time, marked as a recording.
+pub fn video_label(entry: &Entry, now: LocalDateTime) -> String {
+    format!("{}  ·  Recording", label(entry, now, None))
 }
 
 /// Width and height from the first 24 bytes of a PNG file (its IHDR chunk).
@@ -170,5 +190,20 @@ mod tests {
         header.extend_from_slice(&480_u32.to_be_bytes());
         assert_eq!(png_size(&header), Some((640, 480)));
         assert_eq!(png_size(b"not a png at all, sorry!"), None);
+    }
+
+    #[test]
+    fn recording_links_sit_beside_their_thumbnail() {
+        let png = Path::new("h/2026-11-21 15.38.20.png");
+        assert_eq!(video_link(png), Path::new("h/2026-11-21 15.38.20.cfrec"));
+        assert_eq!(
+            parse_video_link("C:\\v\\a.cfrec\r\n"),
+            Some(PathBuf::from("C:\\v\\a.cfrec"))
+        );
+        assert_eq!(parse_video_link("  \n"), None);
+        // Links are not entries themselves.
+        assert!(parse(&video_link(png)).is_none());
+        let entry = parse(png).unwrap();
+        assert_eq!(video_label(&entry, at(21, 16, 0)), "15:38  ·  Recording");
     }
 }

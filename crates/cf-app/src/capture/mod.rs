@@ -207,6 +207,7 @@ impl CaptureController {
             CaptureRequest::Settings
             | CaptureRequest::Home
             | CaptureRequest::Onboarding
+            | CaptureRequest::OpenVideo
             | CaptureRequest::Quit => Ok(()),
         };
         if let Err(err) = result {

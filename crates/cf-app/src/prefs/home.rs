@@ -72,7 +72,11 @@ pub fn load_in_background(
                     let image = cf_core::encode::decode_png(&bytes).ok()?;
                     Some(Loaded {
                         image: image.thumbnail(max_w, max_h),
-                        label: history::label(entry, now, image_size(&bytes)),
+                        label: if store::video_of(entry).is_some() {
+                            history::video_label(entry, now)
+                        } else {
+                            history::label(entry, now, image_size(&bytes))
+                        },
                     })
                 })
                 .collect();

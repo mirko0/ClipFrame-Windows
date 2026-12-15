@@ -9,7 +9,7 @@ use winit::platform::windows::WindowAttributesExtWindows as _;
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::{Window, WindowLevel};
 
-use super::bar::{self, BarState};
+use super::bar::{self, BarState, Features};
 use crate::skin::Palette;
 
 /// Space between the recorded area and the bar.
@@ -20,7 +20,7 @@ pub struct BarWindow {
     surface: WindowSurface,
     pub window: Window,
     pub scale: f32,
-    audio: bool,
+    features: Features,
 }
 
 impl BarWindow {
@@ -29,7 +29,7 @@ impl BarWindow {
         gpu: &Gpu,
         area: Rect,
         work: Rect,
-        audio: bool,
+        features: Features,
     ) -> anyhow::Result<Self> {
         let attributes = Window::default_attributes()
             .with_title("ClipFrame recording")
@@ -42,7 +42,7 @@ impl BarWindow {
         let window = event_loop.create_window(attributes)?;
         #[allow(clippy::cast_possible_truncation)] // UI scales are small
         let scale = window.scale_factor() as f32;
-        let (w, h) = bar::size(audio, scale);
+        let (w, h) = bar::size(features, scale);
         let _ = window.request_inner_size(PhysicalSize::new(w, h));
         let (x, y) = place(area, work, (w, h));
         window.set_outer_position(PhysicalPosition::new(x, y));
@@ -55,7 +55,7 @@ impl BarWindow {
             surface,
             window,
             scale,
-            audio,
+            features,
         })
     }
 
@@ -75,7 +75,7 @@ impl BarWindow {
     }
 
     pub fn hit(&self, p: (f32, f32)) -> Option<bar::Button> {
-        bar::hit(self.audio, self.scale, p)
+        bar::hit(self.features, self.scale, p)
     }
 }
 
@@ -94,7 +94,8 @@ fn place(area: Rect, work: Rect, (w, h): (u32, u32)) -> (i32, i32) {
     (x, y)
 }
 
-fn hwnd(window: &Window) -> isize {
+/// The window's `HWND` value (0 when unknown).
+pub fn hwnd(window: &Window) -> isize {
     match window.window_handle().map(|h| h.as_raw()) {
         Ok(RawWindowHandle::Win32(handle)) => handle.hwnd.get(),
         _ => 0,

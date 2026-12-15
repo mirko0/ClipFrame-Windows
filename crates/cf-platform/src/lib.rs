@@ -13,6 +13,8 @@ pub mod animation;
 #[cfg(windows)]
 pub mod audio;
 #[cfg(windows)]
+pub mod audio_out;
+#[cfg(windows)]
 pub mod clipboard;
 #[cfg(windows)]
 pub mod color_dialog;
@@ -23,11 +25,15 @@ pub mod cursor;
 #[cfg(windows)]
 pub mod drag;
 #[cfg(windows)]
+pub mod draw_layer;
+#[cfg(windows)]
 pub mod focus;
 #[cfg(windows)]
 pub mod folder_picker;
 #[cfg(windows)]
 pub mod foreground;
+#[cfg(windows)]
+pub mod input_log;
 #[cfg(windows)]
 pub mod ipc;
 #[cfg(windows)]
@@ -54,3 +60,5 @@ pub mod toast;
 pub mod ui_automation;
 #[cfg(windows)]
 pub mod window_list;
+#[cfg(windows)]
+pub mod window_shape;

@@ -51,6 +51,10 @@ impl HotkeyService {
                 recording_config.pause_hotkey.filter(|_| recording),
                 Action::PauseRecording,
             ),
+            (
+                recording_config.draw_hotkey.filter(|_| recording),
+                Action::DrawOnRecording,
+            ),
         ];
         wanted
             .into_iter()

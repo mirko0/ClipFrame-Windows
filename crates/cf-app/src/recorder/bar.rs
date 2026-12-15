@@ -29,6 +29,10 @@ pub enum Button {
     Mic,
     /// Record system sound (on/off).
     System,
+    /// Draw on screen (on/off).
+    Draw,
+    /// Show or hide the webcam bubble.
+    Webcam,
     Pause,
     Stop,
     Cancel,
@@ -46,15 +50,39 @@ pub struct BarState {
     pub mic: bool,
     pub system: bool,
     pub audio: bool,
+    /// Draw mode is on.
+    pub drawing: bool,
+    /// The webcam records: whether its bubble shows.
+    pub webcam: Option<bool>,
     pub hover: Option<Button>,
 }
 
-fn buttons(audio: bool) -> Vec<(Button, bool)> {
+/// Which optional buttons the bar has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Features {
+    pub audio: bool,
+    pub webcam: bool,
+}
+
+impl BarState {
+    pub const fn features(&self) -> Features {
+        Features {
+            audio: self.audio,
+            webcam: self.webcam.is_some(),
+        }
+    }
+}
+
+fn buttons(features: Features) -> Vec<(Button, bool)> {
     // (button, starts a group)
     let mut list = Vec::new();
-    if audio {
+    if features.audio {
         list.push((Button::Mic, true));
         list.push((Button::System, false));
+    }
+    list.push((Button::Draw, true));
+    if features.webcam {
+        list.push((Button::Webcam, false));
     }
     list.push((Button::Pause, true));
     list.push((Button::Stop, false));
@@ -63,16 +91,16 @@ fn buttons(audio: bool) -> Vec<(Button, bool)> {
 }
 
 /// The bar's size in pixels.
-pub fn size(audio: bool, s: f32) -> (u32, u32) {
-    let (width, _) = layout_buttons(audio, s);
+pub fn size(features: Features, s: f32) -> (u32, u32) {
+    let (width, _) = layout_buttons(features, s);
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // small positive sizes
     (width.ceil() as u32, (HEIGHT * s).ceil() as u32)
 }
 
-fn layout_buttons(audio: bool, s: f32) -> (f32, Vec<(Button, RectF)>) {
+fn layout_buttons(features: Features, s: f32) -> (f32, Vec<(Button, RectF)>) {
     let mut x = PAD + LABEL;
     let top = (HEIGHT - BUTTON) / 2.0;
-    let rects = buttons(audio)
+    let rects = buttons(features)
         .into_iter()
         .map(|(button, group)| {
             x += if group { GROUP } else { GAP };
@@ -85,8 +113,8 @@ fn layout_buttons(audio: bool, s: f32) -> (f32, Vec<(Button, RectF)>) {
 }
 
 /// The button under `p`.
-pub fn hit(audio: bool, s: f32, (x, y): (f32, f32)) -> Option<Button> {
-    layout_buttons(audio, s)
+pub fn hit(features: Features, s: f32, (x, y): (f32, f32)) -> Option<Button> {
+    layout_buttons(features, s)
         .1
         .into_iter()
         .find(|(_, r)| x >= r.x && x < r.right() && y >= r.y && y < r.bottom())
@@ -118,11 +146,15 @@ pub fn paint(canvas: &Canvas<'_>, state: &BarState, palette: &Palette, s: f32) {
     canvas.stroke_outside(RectF::new(0.0, 0.0, w, h).inflate(-1.0), 1.0, palette.line);
     let painter = Painter { canvas, palette, s };
     painter.label(state);
-    for (button, rect) in layout_buttons(state.audio, s).1 {
-        if state.countdown.is_some() && matches!(button, Button::Pause | Button::Stop) {
+    for (button, rect) in layout_buttons(state.features(), s).1 {
+        if state.countdown.is_some()
+            && matches!(button, Button::Pause | Button::Stop | Button::Draw)
+        {
             continue;
         }
-        if state.hover == Some(button) {
+        if state.drawing && button == Button::Draw {
+            canvas.fill_rounded(rect, 6.0 * s, palette.soft);
+        } else if state.hover == Some(button) {
             canvas.fill_rounded(rect, 6.0 * s, palette.hover);
         }
         painter.button(button, rect, state);
@@ -193,16 +225,40 @@ impl Painter<'_, '_> {
                 self.line((c.0 - r, c.1 - r), (c.0 + r, c.1 + r), self.palette.muted);
                 self.line((c.0 - r, c.1 + r), (c.0 + r, c.1 - r), self.palette.muted);
             }
-            Button::Mic => super::glyphs::mic(canvas, c, s, toggle_ink(state.mic, self.palette)),
-            Button::System => {
-                super::glyphs::speaker(canvas, c, s, toggle_ink(state.system, self.palette));
+            Button::Mic | Button::System | Button::Draw | Button::Webcam => {
+                self.toggle(button, c, state);
             }
         }
-        let off =
-            (button == Button::Mic && !state.mic) || (button == Button::System && !state.system);
+        let off = (button == Button::Mic && !state.mic)
+            || (button == Button::System && !state.system)
+            || (button == Button::Webcam && state.webcam == Some(false));
         if off {
             let r = 8.0 * s;
             self.line((c.0 - r, c.1 + r), (c.0 + r, c.1 - r), RED);
+        }
+    }
+
+    /// The glyph of a button that turns something on or off.
+    fn toggle(&self, button: Button, c: (f32, f32), state: &BarState) {
+        let (canvas, s, palette) = (self.canvas, self.s, self.palette);
+        match button {
+            Button::Mic => super::glyphs::mic(canvas, c, s, toggle_ink(state.mic, palette)),
+            Button::System => {
+                super::glyphs::speaker(canvas, c, s, toggle_ink(state.system, palette));
+            }
+            Button::Draw => {
+                let ink = if state.drawing {
+                    palette.soft_ink
+                } else {
+                    palette.ink
+                };
+                super::glyphs::pen(canvas, c, s, ink);
+            }
+            Button::Webcam => {
+                let shown = state.webcam.unwrap_or(false);
+                super::glyphs::camera(canvas, c, s, toggle_ink(shown, palette));
+            }
+            Button::Pause | Button::Stop | Button::Cancel => {}
         }
     }
 
@@ -233,17 +289,35 @@ mod tests {
 
     #[test]
     fn buttons_are_hit_where_they_are_drawn() {
-        let (_, rects) = layout_buttons(true, 1.5);
+        let all = Features {
+            audio: true,
+            webcam: true,
+        };
+        let (_, rects) = layout_buttons(all, 1.5);
+        assert_eq!(rects.len(), 7);
         for (button, rect) in rects {
             let centre = (rect.x + rect.w / 2.0, rect.y + rect.h / 2.0);
-            assert_eq!(hit(true, 1.5, centre), Some(button));
+            assert_eq!(hit(all, 1.5, centre), Some(button));
         }
-        assert_eq!(hit(true, 1.5, (2.0, 2.0)), None);
+        assert_eq!(hit(all, 1.5, (2.0, 2.0)), None);
     }
 
     #[test]
-    fn audio_toggles_widen_the_bar() {
-        assert!(size(true, 1.0).0 > size(false, 1.0).0);
+    fn optional_buttons_widen_the_bar() {
+        let none = Features {
+            audio: false,
+            webcam: false,
+        };
+        let audio = Features {
+            audio: true,
+            ..none
+        };
+        let webcam = Features {
+            webcam: true,
+            ..none
+        };
+        assert!(size(audio, 1.0).0 > size(none, 1.0).0);
+        assert!(size(webcam, 1.0).0 > size(none, 1.0).0);
     }
 }
 
@@ -252,6 +326,49 @@ mod preview {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
+
+    fn preview_states() -> [(&'static str, BarState); 3] {
+        let base = BarState {
+            countdown: None,
+            elapsed: Duration::from_secs(83),
+            paused: false,
+            mic: true,
+            system: true,
+            audio: true,
+            drawing: false,
+            webcam: Some(true),
+            hover: None,
+        };
+        [
+            (
+                "countdown",
+                BarState {
+                    countdown: Some(3),
+                    elapsed: Duration::ZERO,
+                    ..base.clone()
+                },
+            ),
+            (
+                "recording",
+                BarState {
+                    mic: false,
+                    drawing: true,
+                    webcam: Some(false),
+                    hover: Some(Button::Stop),
+                    ..base.clone()
+                },
+            ),
+            (
+                "paused",
+                BarState {
+                    elapsed: Duration::from_secs(3725),
+                    paused: true,
+                    system: false,
+                    ..base
+                },
+            ),
+        ]
+    }
 
     /// Renders the bar in both looks and states to PNGs in `CF_BAR_PREVIEW` (a folder).
     #[test]
@@ -264,44 +381,7 @@ mod preview {
         let s = 1.5;
         for look in cf_core::config::Look::ALL {
             let palette = Palette::of(look);
-            let states = [
-                (
-                    "countdown",
-                    BarState {
-                        countdown: Some(3),
-                        elapsed: Duration::ZERO,
-                        paused: false,
-                        mic: true,
-                        system: true,
-                        audio: true,
-                        hover: None,
-                    },
-                ),
-                (
-                    "recording",
-                    BarState {
-                        countdown: None,
-                        elapsed: Duration::from_secs(83),
-                        paused: false,
-                        mic: false,
-                        system: true,
-                        audio: true,
-                        hover: Some(Button::Stop),
-                    },
-                ),
-                (
-                    "paused",
-                    BarState {
-                        countdown: None,
-                        elapsed: Duration::from_secs(3725),
-                        paused: true,
-                        mic: true,
-                        system: false,
-                        audio: true,
-                        hover: None,
-                    },
-                ),
-            ];
+            let states = preview_states();
             for (name, state) in states {
                 let png = render(&gpu, &state, &palette, s);
                 std::fs::write(format!("{dir}/bar-{look:?}-{name}.png"), png).unwrap();
@@ -310,7 +390,7 @@ mod preview {
     }
 
     fn render(gpu: &cf_render::Gpu, state: &BarState, palette: &Palette, s: f32) -> Vec<u8> {
-        let size = size(state.audio, s);
+        let size = size(state.features(), s);
         let image =
             cf_render::render_to_image(gpu, size, |canvas| paint(canvas, state, palette, s))
                 .unwrap();

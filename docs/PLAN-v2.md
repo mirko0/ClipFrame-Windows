@@ -297,6 +297,55 @@ switched on under *Settings → Recording (preview)*. The stable channel stays o
     on by default (no separate preview channel or switch).
   - HEVC falls back to H.264 when the PC has no HEVC encoder that accepts the frames.
   - Recording refuses to start with less than 500 MB free.
+- **M10: coded, not yet tested on Windows.**
+  - The pointer stays baked into the screen video by WGC; its positions are logged (about
+    60 Hz) for zooms instead of a separate cursor track. No `cursor/` shapes folder, and
+    the editor's *Cursor* tools (size, smoothing, hide) are not in 2.0.
+  - Projects live in `<captures>\.clipframe\<name>.cfrec\` (a hidden folder beside the
+    captures); the MP4 the user sees is a hard link (or copy) of `screen.mp4`, or the
+    composited export when the recording has layers and *Just save* is chosen.
+  - Input hooks come from `cf-platform::input_log`; UI Automation's password check runs
+    on the collecting thread, never the hook thread. An unknown answer counts as a
+    password.
+  - Drawing: one pen (red, 5 px); no arrows while recording. Strokes fade after the
+    *Drawings fade* setting (0 keeps them) and are stored in `timeline.json`.
+  - The webcam is encoded by the recorder from CPU frames (`Mp4Writer::write_pixels`)
+    into `webcam.mp4`; the bubble's moves and hidden spans are logged.
+  - Settings: a new *Overlays* page (clicks, keys mode, draw shortcut, drawing fade,
+    webcam, camera). The draw shortcut is registered by the tray only while recording.
+  - On stop: `timeline.json`, `thumb.png`, a history entry (the thumbnail PNG plus a
+    `.cfrec` text link to the project), then the editor or the saved MP4 with toast and a
+    file drop on the clipboard.
+- **M11 + M12: coded, not yet tested on Windows.**
+  - Decoding is CPU-side (`IMFSourceReader` to BGRA on a worker, newest request wins) and
+    uploaded to a texture; DXVA-to-texture decoding was not needed for editing sizes and
+    is left for later if profiling asks for it. Timeline thumbnails are not drawn; the
+    clip row shows the waveform instead.
+  - The picture follows a wall clock and the sound plays from the same moment (WASAPI
+    shared mode); they are not locked to each other.
+  - The document is `cf_core::video::Project` (sequence of clips, timed annotations,
+    zooms, frame, overlays, audio mix, export settings) in `project.json`; undo is a
+    snapshot history of the whole project, not the screenshot `Document`'s edit log.
+  - Annotations: the screenshot editor's tools minus crop/OCR (select, arrow, rectangle,
+    ellipse, line, text, step, pen, highlighter, blur, spotlight). Each new annotation
+    shows for 3 s from the play position; its ends are dragged on the timeline.
+  - Not in 2.0: snapping to clicks and pauses, cutting a section in one gesture (split
+    twice and delete), per-section webcam on/off, restyling or retiming recorded strokes,
+    choosing which keys the overlay shows after recording, cursor smoothing, timeline
+    zoom/scroll for long recordings.
+  - Speed changes play sound at the changed pitch (nearest-sample resampling).
+  - Export renders each frame with Direct2D offscreen, reads it back and encodes it from
+    CPU memory (H.264 + AAC); HEVC export is not offered.
+- **M13: coded, not yet tested on Windows.**
+  - GIF: `gif` + `color_quant` (NeuQuant); unchanged frames are merged, changed areas only
+    are written. The estimate is shown on the GIF button.
+  - Exports are copied to the clipboard as a file and noted in the project's
+    `exports.txt`; the editor shows "Saved …" instead of a toast.
+  - Retention: a `.cfrec` folder expires as one capture with the exports it lists; saved
+    MP4/GIF files count as captures.
+  - Onboarding: a *Screen recording* step (shortcut, microphone, after stopping).
+- **M14: in progress.** Version set to 2.0.0; live testing per
+  [2.0-TESTING.md](2.0-TESTING.md) before release.
 
 ---
 

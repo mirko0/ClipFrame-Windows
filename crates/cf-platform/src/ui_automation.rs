@@ -79,6 +79,15 @@ impl UiAutomation {
         }
     }
 
+    /// Whether keyboard focus is in a password field (keys typed there are never shown).
+    ///
+    /// # Errors
+    /// When the focused element can't be queried.
+    pub fn focus_is_password(&self) -> windows::core::Result<bool> {
+        // SAFETY: plain queries on a client created on this thread.
+        unsafe { Ok(self.uia.GetFocusedElement()?.CurrentIsPassword()?.as_bool()) }
+    }
+
     /// Bounds of the elements of `window` that contain `p`, innermost first, not including
     /// the window itself. Empty when the window exposes no children there.
     ///

@@ -87,7 +87,7 @@ impl VideoDevice {
 }
 
 /// Starts Media Foundation and keeps the process in the multithreaded apartment (once).
-fn start_media() -> Result<(), GpuError> {
+pub(crate) fn start_media() -> Result<(), GpuError> {
     static STARTED: OnceLock<Result<(), windows::core::HRESULT>> = OnceLock::new();
     STARTED
         .get_or_init(|| {

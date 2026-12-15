@@ -1,15 +1,22 @@
 //! Screen recording on the GPU: frames from Windows.Graphics.Capture are cropped on the
 //! recorder's own Direct3D 11 device and encoded by Media Foundation (hardware H.264/HEVC
-//! when available) into MP4, with AAC audio.
+//! when available) into MP4, with AAC audio. Also webcam frames and file decoding (video
+//! and audio) for the editor, through Media Foundation's source reader.
 
 mod capture;
 mod device;
+mod pixels;
+mod reader;
+mod source;
 mod types;
+mod webcam;
 mod writer;
 
 pub use capture::{CaptureSource, CapturedFrame, ScreenCapture, capture_supported};
 pub use device::VideoDevice;
+pub use reader::{AudioReader, VideoReader};
 pub use types::{AudioSpec, VideoSpec};
+pub use webcam::{Camera, WebcamReader, cameras};
 pub use writer::{Container, Crop, Mp4Writer};
 
 /// The current time in 100 ns units of the `QueryPerformanceCounter` clock: the clock

@@ -1,4 +1,4 @@
-//! Small drawn glyphs for the recording bar (microphone, speaker).
+//! Small drawn glyphs for the recording bar (microphone, speaker, pen, camera).
 
 use cf_render::{Canvas, Color, LineDash, RectF, Stroke};
 
@@ -52,4 +52,50 @@ pub fn speaker(canvas: &Canvas<'_>, c: (f32, f32), s: f32, ink: Color) {
             .collect();
         canvas.stroke_polyline(&arc, &stroke);
     }
+}
+
+/// A pen, tip at the bottom left, centred on `c`.
+pub fn pen(canvas: &Canvas<'_>, c: (f32, f32), s: f32, ink: Color) {
+    use std::f32::consts::FRAC_1_SQRT_2 as D;
+    let (dx, dy) = (D, -D); // along the pen, towards its end
+    let (nx, ny) = (D, D); // across it
+    let half = 2.6 * s;
+    let tip = (c.0 - 7.0 * s * dx, c.1 - 7.0 * s * dy);
+    let neck = (c.0 - 3.5 * s * dx, c.1 - 3.5 * s * dy);
+    let end = (c.0 + 7.5 * s * dx, c.1 + 7.5 * s * dy);
+    canvas.fill_polygon(
+        &[
+            (neck.0 + nx * half, neck.1 + ny * half),
+            (end.0 + nx * half, end.1 + ny * half),
+            (end.0 - nx * half, end.1 - ny * half),
+            (neck.0 - nx * half, neck.1 - ny * half),
+        ],
+        ink,
+    );
+    canvas.fill_polygon(
+        &[
+            tip,
+            (neck.0 + nx * half, neck.1 + ny * half),
+            (neck.0 - nx * half, neck.1 - ny * half),
+        ],
+        ink,
+    );
+}
+
+/// A video camera centred on `c`.
+pub fn camera(canvas: &Canvas<'_>, c: (f32, f32), s: f32, ink: Color) {
+    canvas.fill_rounded(
+        RectF::new(c.0 - 8.0 * s, c.1 - 5.0 * s, 11.0 * s, 10.0 * s),
+        2.0 * s,
+        ink,
+    );
+    canvas.fill_polygon(
+        &[
+            (c.0 + 4.0 * s, c.1 - 1.5 * s),
+            (c.0 + 8.5 * s, c.1 - 4.5 * s),
+            (c.0 + 8.5 * s, c.1 + 4.5 * s),
+            (c.0 + 4.0 * s, c.1 + 1.5 * s),
+        ],
+        ink,
+    );
 }

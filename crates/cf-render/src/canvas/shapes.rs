@@ -204,7 +204,7 @@ const fn vector(p: (f32, f32)) -> Vector2 {
     Vector2 { X: p.0, Y: p.1 }
 }
 
-fn ellipse(rect: RectF) -> D2D1_ELLIPSE {
+pub(super) fn ellipse(rect: RectF) -> D2D1_ELLIPSE {
     D2D1_ELLIPSE {
         point: Vector2 {
             X: rect.x + rect.w / 2.0,

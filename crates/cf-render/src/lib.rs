@@ -19,9 +19,9 @@ mod offscreen;
 mod surface;
 pub mod video;
 
-pub use canvas::{Canvas, Color, LineDash, RectF, Stroke, TextBlock};
+pub use canvas::{Canvas, Color, ImageMask, LineDash, RectF, Stroke, TextBlock};
 pub use gpu::{Gpu, GpuError};
 pub use image::GpuImage;
 pub use keep_alive::KeepAlive;
-pub use offscreen::render_to_image;
+pub use offscreen::{Offscreen, render_to_image};
 pub use surface::WindowSurface;

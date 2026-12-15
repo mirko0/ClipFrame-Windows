@@ -12,6 +12,8 @@ use cf_core::config::Config;
 use cf_core::naming::Source;
 use cf_platform::paths::AppPaths;
 
+use crate::capture::history::HistoryStore;
+
 /// Hidden folder holding recording projects, inside the captures folder.
 const PROJECTS: &str = ".clipframe";
 
@@ -24,6 +26,10 @@ pub struct Files {
     pub screen: PathBuf,
     /// The finished MP4 for the user.
     pub video: PathBuf,
+    /// Recent captures (`None` when history is off).
+    pub history: Option<HistoryStore>,
+    /// The app's state file (hands the project to the video editor).
+    pub state_file: PathBuf,
 }
 
 impl Files {
@@ -34,14 +40,20 @@ impl Files {
     /// When neither folder can be created.
     pub fn prepare(config: &Config, paths: &AppPaths, source: &Source) -> anyhow::Result<Self> {
         let dir = config.output.captures_dir(&paths.default_captures_dir);
-        Self::prepare_in(&dir, config, source).or_else(|err| {
+        let mut files = Self::prepare_in(&dir, config, source).or_else(|err| {
             tracing::warn!(
                 "cannot record into {}: {err:#}; using {}",
                 dir.display(),
                 paths.fallback_captures_dir.display()
             );
             Self::prepare_in(&paths.fallback_captures_dir, config, source)
-        })
+        })?;
+        files.history = (config.history.keep > 0).then(|| HistoryStore {
+            dir: paths.history_dir.clone(),
+            keep: usize::from(config.history.keep),
+        });
+        files.state_file.clone_from(&paths.state_file);
+        Ok(files)
     }
 
     fn prepare_in(dir: &Path, config: &Config, source: &Source) -> anyhow::Result<Self> {
@@ -70,6 +82,8 @@ impl Files {
             screen: project.join("screen.mp4"),
             project,
             video,
+            history: None,
+            state_file: PathBuf::new(),
         })
     }
 

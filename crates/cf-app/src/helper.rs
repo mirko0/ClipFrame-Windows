@@ -25,6 +25,7 @@ use winit::window::WindowId;
 
 use crate::capture::{CaptureController, Delivery, Waker};
 use crate::prefs::{self, Mode, PrefsOutcome, PrefsWindow};
+use crate::video_editor::{Outcome, VideoEditor};
 use crate::{settings, tray_icon_image};
 
 /// Command-line flag that starts the helper instead of the tray.
@@ -78,6 +79,8 @@ struct Helper {
     prefs: Option<PrefsWindow>,
     /// Wakes the event loop from worker threads.
     waker: Waker,
+    /// Open video editors.
+    videos: Vec<VideoEditor>,
 }
 
 impl Helper {
@@ -99,6 +102,7 @@ impl Helper {
             initial: Some(initial),
             prefs: None,
             waker,
+            videos: Vec::new(),
         }
     }
 
@@ -142,6 +146,12 @@ impl Helper {
                 self.open_prefs(event_loop, Mode::Settings, prefs::FIRST_SETTINGS);
             }
             CaptureRequest::Onboarding => self.open_prefs(event_loop, Mode::Setup, 0),
+            CaptureRequest::OpenVideo => self.open_video(event_loop),
+            CaptureRequest::OpenRecent(index) if self.recent_video(index).is_some() => {
+                if let Some(project) = self.recent_video(index) {
+                    self.open_project(event_loop, &project);
+                }
+            }
             _ => {
                 let delivery = self.delivery();
                 self.capture
@@ -149,6 +159,64 @@ impl Helper {
             }
         }
         self.track_idle();
+    }
+
+    /// Opens the recording the state file names (left there by the recorder).
+    fn open_video(&mut self, event_loop: &ActiveEventLoop) {
+        let mut state = AppState::load(&self.paths.state_file);
+        let Some(project) = state.pending_video.take() else {
+            tracing::warn!("asked to open a recording, but none is pending");
+            return;
+        };
+        if let Err(err) = state.save(&self.paths.state_file) {
+            tracing::warn!("could not clear the pending recording: {err}");
+        }
+        self.open_project(event_loop, &project);
+    }
+
+    /// The recording project behind the `index`-th recent capture, when it is one.
+    fn recent_video(&self, index: u8) -> Option<std::path::PathBuf> {
+        self.delivery().history?.video(usize::from(index))
+    }
+
+    fn open_project(&mut self, event_loop: &ActiveEventLoop, project: &std::path::Path) {
+        tracing::info!(project = %project.display(), "opening a recording");
+        let look = self.config.appearance.look;
+        let waker = self.waker.clone();
+        let opened = self
+            .capture
+            .gpu()
+            .and_then(|gpu| VideoEditor::open(event_loop, gpu, project, look, &waker));
+        match opened {
+            Ok(editor) => self.videos.push(editor),
+            Err(err) => {
+                tracing::error!("could not open the recording: {err:#}");
+                let body = format!("{err:#}");
+                let toast = cf_platform::toast::Toast {
+                    title: "Could not open the recording",
+                    body: &body,
+                    image: None,
+                    open: None,
+                    folder: None,
+                };
+                let _ = cf_platform::toast::show(&toast);
+            }
+        }
+    }
+
+    /// Passes a window event to the video editor it belongs to; `false` when none does.
+    fn video_event(&mut self, id: WindowId, event: &mut Option<WindowEvent>) -> bool {
+        let Some(index) = self.videos.iter().position(|v| v.id() == id) else {
+            return false;
+        };
+        let (Ok(gpu), Some(event)) = (self.capture.gpu(), event.take()) else {
+            return true;
+        };
+        if self.videos[index].handle_event(gpu, event) == Outcome::Close {
+            let mut editor = self.videos.remove(index);
+            editor.close();
+        }
+        true
     }
 
     fn open_prefs(&mut self, event_loop: &ActiveEventLoop, mode: Mode, page: usize) {
@@ -221,7 +289,7 @@ impl Helper {
     }
 
     fn is_busy(&self) -> bool {
-        self.capture.is_busy() || self.prefs.is_some()
+        self.capture.is_busy() || self.prefs.is_some() || !self.videos.is_empty()
     }
 
     fn delivery(&self) -> Delivery {
@@ -271,6 +339,9 @@ impl ApplicationHandler<HelperEvent> for Helper {
                 if let Some(prefs) = &mut self.prefs {
                     prefs.on_timer();
                 }
+                for video in &mut self.videos {
+                    video.on_timer();
+                }
             }
             _ => {}
         }
@@ -283,6 +354,9 @@ impl ApplicationHandler<HelperEvent> for Helper {
             HelperEvent::Request(request) => self.handle(event_loop, request),
             HelperEvent::Wake => {
                 self.capture.on_wake();
+                for video in &mut self.videos {
+                    video.on_wake();
+                }
                 if let (Some(prefs), Ok(gpu)) = (self.prefs.as_mut(), self.capture.gpu()) {
                     prefs.take_thumbs(gpu);
                 }
@@ -294,6 +368,13 @@ impl ApplicationHandler<HelperEvent> for Helper {
         if self.prefs_event(event_loop, id, &event) {
             return;
         }
+        let mut event = Some(event);
+        if self.video_event(id, &mut event) {
+            return;
+        }
+        let Some(event) = event else {
+            return;
+        };
         let delivery = self.delivery();
         self.capture
             .on_window_event(event_loop, id, event, &delivery);
@@ -308,10 +389,12 @@ impl ApplicationHandler<HelperEvent> for Helper {
             return;
         }
         let prefs = self.prefs.as_ref().and_then(PrefsWindow::deadline);
+        let videos = self.videos.iter().filter_map(VideoEditor::deadline).min();
         let next = [
             self.capture.next_deadline(),
             self.keep_alive.deadline(),
             prefs,
+            videos,
         ]
         .into_iter()
         .flatten()

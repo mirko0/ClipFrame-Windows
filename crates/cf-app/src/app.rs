@@ -323,6 +323,9 @@ impl App {
             Action::PauseRecording => {
                 recorder::client::send(RecorderCommand::TogglePause);
             }
+            Action::DrawOnRecording => {
+                recorder::client::send(RecorderCommand::ToggleDraw);
+            }
             Action::OpenRecent(index) => {
                 helper_client::request(CaptureRequest::OpenRecent(index));
             }

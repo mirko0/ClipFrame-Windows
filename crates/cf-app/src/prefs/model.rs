@@ -71,6 +71,8 @@ pub struct Context {
     pub default_dir: PathBuf,
     /// Connected microphones: id and name.
     pub microphones: Vec<(String, String)>,
+    /// Connected cameras: id and name.
+    pub cameras: Vec<(String, String)>,
 }
 
 pub struct Row {
@@ -293,6 +295,11 @@ pub fn hotkey_owner(c: &Config, key: Hotkey, field: Field) -> Option<&'static st
             c.recording.pause_hotkey,
             "That shortcut is already used for pausing a recording.",
         ),
+        (
+            Field::Recording(RecordField::DrawHotkey),
+            c.recording.draw_hotkey,
+            "That shortcut is already used for drawing on a recording.",
+        ),
     ];
     taken
         .iter()
@@ -327,6 +334,7 @@ mod tests {
             startup: false,
             default_dir: PathBuf::from(r"C:\Pictures\ClipFrame"),
             microphones: Vec::new(),
+            cameras: Vec::new(),
         }
     }
 

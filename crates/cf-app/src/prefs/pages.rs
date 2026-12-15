@@ -7,7 +7,7 @@ const fn row(field: Field, label: &'static str, hint: &'static str) -> Row {
 }
 
 /// The main window's pages (shown with a sidebar): home, then the settings.
-pub const SETTINGS: [Page; 8] = [
+pub const SETTINGS: [Page; 9] = [
     Page {
         title: "Home",
         intro: "Press {hotkey} anywhere to capture.",
@@ -153,6 +153,38 @@ pub const SETTINGS: [Page; 8] = [
         ],
     },
     Page {
+        title: "Overlays",
+        intro: "Recorded beside the video; each can be changed or hidden in the editor.",
+        rows: &[
+            row(
+                Field::Recording(RecordField::ShowClicks),
+                "Show clicks",
+                "A ripple where the mouse was clicked.",
+            ),
+            row(
+                Field::Recording(RecordField::Keys),
+                "Show keys",
+                "Password fields are never logged.",
+            ),
+            row(
+                Field::Recording(RecordField::DrawHotkey),
+                "Draw shortcut",
+                "Draw on the screen while recording. Esc stops drawing.",
+            ),
+            row(
+                Field::Recording(RecordField::DrawingFade),
+                "Drawings fade",
+                "",
+            ),
+            row(
+                Field::Recording(RecordField::Webcam),
+                "Record the webcam",
+                "Shown as a bubble you can drag; kept as its own video.",
+            ),
+            row(Field::Recording(RecordField::Camera), "Camera", ""),
+        ],
+    },
+    Page {
         title: "Appearance",
         intro: "",
         rows: &[row(
@@ -181,7 +213,7 @@ pub const HOME: usize = 0;
 pub const FIRST_SETTINGS: usize = 1;
 
 /// The first-run setup, one page per step.
-pub const SETUP: [Page; 7] = [
+pub const SETUP: [Page; 8] = [
     Page {
         title: "Welcome to ClipFrame",
         intro: "A fast screenshot tool that waits in the tray. These few steps set it up — \
@@ -225,6 +257,24 @@ pub const SETUP: [Page; 7] = [
         intro: "Free select lets you drag any area, or click a window to take all of it. \
                 You can switch modes with keys while capturing.",
         rows: &[row(Field::StartMode, "Start in", "")],
+    },
+    Page {
+        title: "Screen recording",
+        intro: "Record an area of the screen with sound, clicks and keys. Press the record \
+                shortcut, pick the area, and press it again to stop.",
+        rows: &[
+            row(Field::Recording(RecordField::Hotkey), "Record shortcut", ""),
+            row(
+                Field::Recording(RecordField::Microphone),
+                "Record the microphone",
+                "",
+            ),
+            row(
+                Field::Recording(RecordField::AfterStop),
+                "When recording stops",
+                "The editor trims, zooms and exports MP4 or GIF.",
+            ),
+        ],
     },
     Page {
         title: "Start with Windows",

@@ -282,7 +282,7 @@ dependencies = [
 
 [[package]]
 name = "cf-app"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "anyhow",
  "cf-core",
@@ -302,7 +302,7 @@ dependencies = [
 
 [[package]]
 name = "cf-core"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "gif",
  "png",
@@ -315,7 +315,7 @@ dependencies = [
 
 [[package]]
 name = "cf-detect"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "cf-core",
  "rxing",
@@ -323,7 +323,7 @@ dependencies = [
 
 [[package]]
 name = "cf-platform"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "cf-core",
  "dirs",
@@ -336,7 +336,7 @@ dependencies = [
 
 [[package]]
 name = "cf-render"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "cf-core",
  "raw-window-handle",

@@ -177,16 +177,20 @@ impl App {
     fn on_update_checked(&mut self, outcome: updates::Outcome, manual: bool) {
         let (title, body) = match outcome {
             updates::Outcome::Ready(ready) => {
+                let version = cf_core::version::short(&ready.version);
                 if let Some(services) = self.services.as_mut() {
-                    services.tray.offer_update(&ready.version);
+                    services.tray.offer_update(version);
                 }
-                let title = format!("ClipFrame {} is ready", ready.version);
+                let title = format!("ClipFrame {version} is ready");
                 self.update = Some(ready);
                 (title, RESTART_HINT.to_owned())
             }
             updates::Outcome::UpToDate => (
                 "ClipFrame is up to date".to_owned(),
-                format!("Version {}", env!("CARGO_PKG_VERSION")),
+                format!(
+                    "Version {}",
+                    cf_core::version::short(env!("CARGO_PKG_VERSION"))
+                ),
             ),
             updates::Outcome::NotInstalled => (
                 "Can't update this copy".to_owned(),

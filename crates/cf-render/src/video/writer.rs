@@ -127,6 +127,12 @@ impl Mp4Writer {
         })
     }
 
+    /// Whether video frames go to the encoder on the GPU. `false` means the slower
+    /// system-memory path (no hardware encoder, or it refused GPU frames).
+    pub fn frames_on_gpu(&self) -> bool {
+        self.video.as_ref().is_some_and(|v| v.staging.is_none())
+    }
+
     /// Encodes the part of `frame` at `crop` (the video size) at `time` (100 ns units).
     ///
     /// # Errors

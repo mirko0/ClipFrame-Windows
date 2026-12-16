@@ -79,6 +79,15 @@ pub fn remember_magnifier(on: bool) {
     }
 }
 
+/// Saves the sound and frame-rate choices made on the capture overlay.
+pub fn remember_record_choices(choices: crate::capture::RecordChoices) {
+    update_config(|config| {
+        config.recording.system_audio = choices.system_audio;
+        config.recording.microphone = choices.microphone;
+        config.recording.frame_rate = choices.frame_rate;
+    });
+}
+
 /// Saves the editor's preset list.
 pub fn remember_presets(presets: &[cf_core::annotate::presets::Preset]) {
     update_config(|config| config.editor.presets = presets.to_vec());

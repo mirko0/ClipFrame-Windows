@@ -78,6 +78,22 @@ pub enum Icon {
     Done,
     /// A plus sign.
     Add,
+    /// A recording dot.
+    Record,
+    /// Computer sound on.
+    Sound,
+    /// Computer sound off.
+    SoundOff,
+    /// Microphone on.
+    Mic,
+    /// Microphone off.
+    MicOff,
+    /// A camera (screenshots).
+    Camera,
+    /// 30 frames per second.
+    Fps30,
+    /// 60 frames per second.
+    Fps60,
 }
 
 /// The size of the box icon data is drawn in.
@@ -85,7 +101,7 @@ pub const SIZE: f32 = 20.0;
 
 impl Icon {
     /// Every icon, for tests and caches.
-    pub const ALL: [Self; 36] = [
+    pub const ALL: [Self; 44] = [
         Self::Cursor,
         Self::Pen,
         Self::Highlight,
@@ -122,6 +138,14 @@ impl Icon {
         Self::Loupe,
         Self::Done,
         Self::Add,
+        Self::Record,
+        Self::Sound,
+        Self::SoundOff,
+        Self::Mic,
+        Self::MicOff,
+        Self::Camera,
+        Self::Fps30,
+        Self::Fps60,
     ];
 
     /// SVG path data: the regular (outline) style, or the filled one for active states.

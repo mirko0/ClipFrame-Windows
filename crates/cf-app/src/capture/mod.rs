@@ -27,8 +27,8 @@ use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
 use winit::window::WindowId;
 
-pub use self::overlay::Waker;
 use self::overlay::{Outcome, Overlay, OverlayOptions};
+pub use self::overlay::{RecordChoices, Waker};
 pub use self::pipeline::Delivery;
 use crate::editor::{Captured, Editors};
 use crate::pin::Pins;
@@ -155,6 +155,9 @@ impl CaptureController {
         match outcome {
             Outcome::Continue => {}
             Outcome::LoupeToggled(on) => crate::settings::remember_magnifier(on),
+            Outcome::RecordChoicesChanged(choices) => {
+                crate::settings::remember_record_choices(choices);
+            }
             Outcome::Cancel => self.close_overlay(event_loop, None, delivery),
             Outcome::Capture(region) => self.close_overlay(event_loop, Some(region), delivery),
         }
@@ -244,6 +247,7 @@ impl CaptureController {
             show_loupe: config.capture.show_magnifier,
             look: config.appearance.look,
             record: self.recording,
+            choices: RecordChoices::of(&config.recording),
         };
         let waker = self.waker.clone();
         self.overlay = Some(Overlay::open(event_loop, gpu, desktop, options, waker)?);
@@ -294,9 +298,11 @@ impl CaptureController {
         let Some(overlay) = self.overlay.take() else {
             return;
         };
+        // The bar may have switched between taking a screenshot and recording.
+        let recording = overlay.records();
+        self.recording = false;
         let frames = overlay.into_frames(); // drops windows and their GPU resources
-        tracing::info!(captured = region.is_some(), "overlay closed");
-        let recording = std::mem::take(&mut self.recording);
+        tracing::info!(captured = region.is_some(), recording, "overlay closed");
         let Some(region) = region else { return };
         if recording {
             crate::recorder::client::start(region);

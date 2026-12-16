@@ -18,6 +18,8 @@ use cf_render::video::{
 
 /// How long one wait for a frame may take (keeps stop/pause responsive).
 const POLL: Duration = Duration::from_millis(15);
+/// The most frames per second without a hardware encoder.
+const SOFTWARE_FPS: u32 = 30;
 
 /// What to record and how.
 #[derive(Debug, Clone)]
@@ -146,6 +148,7 @@ fn record(job: Job, control: &Arc<Control>) -> anyhow::Result<()> {
             .context("starting screen capture")?;
     let audio_spec = job.audio.as_ref().map(|_| super::audio::SPEC);
     let writer = open_writer(&job, &device, audio_spec)?;
+    let fps = paced_fps(job.video.fps, writer.frames_on_gpu());
     let writer = Arc::new(Mutex::new(writer));
     let WarmUp::Go(latest) = warm_up(&mut capture, control)? else {
         return Ok(()); // cancelled during the countdown
@@ -159,7 +162,7 @@ fn record(job: Job, control: &Arc<Control>) -> anyhow::Result<()> {
             x: job.crop.0,
             y: job.crop.1,
         },
-        pacer: FramePacer::new(job.video.fps),
+        pacer: FramePacer::new(fps),
         writer: &writer,
     };
     let result = video.run(&mut capture, control, latest);
@@ -204,6 +207,19 @@ fn open_writer(
         other => other,
     }
     .context("starting the encoder")
+}
+
+/// Frames per second to keep: at most 30 when frames take the slower system-memory path
+/// (no hardware encoder), so the encoder keeps up.
+fn paced_fps(chosen: u32, on_gpu: bool) -> u32 {
+    if on_gpu || chosen <= SOFTWARE_FPS {
+        return chosen;
+    }
+    tracing::info!(
+        chosen,
+        "no hardware encoder; recording at {SOFTWARE_FPS} fps"
+    );
+    SOFTWARE_FPS
 }
 
 /// How the countdown ended.
@@ -299,5 +315,17 @@ impl Video<'_> {
             self.write(frame, position)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn software_encoding_keeps_at_most_thirty_frames() {
+        assert_eq!(paced_fps(60, true), 60);
+        assert_eq!(paced_fps(60, false), 30);
+        assert_eq!(paced_fps(30, false), 30);
     }
 }

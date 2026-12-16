@@ -67,7 +67,10 @@ impl Overlay {
     fn on_left_down(&mut self, index: usize, p: Point) -> Outcome {
         match self.on_mode_bar(index, p) {
             Some(super::modebar::Spot::Button(i)) => {
-                return self.on_command(super::modebar::ITEMS[i].2);
+                let items = super::modebar::items(self.options.record);
+                return items
+                    .get(i)
+                    .map_or(Outcome::Continue, |item| self.on_command(item.command));
             }
             Some(super::modebar::Spot::Panel) => return Outcome::Continue,
             None => {}
@@ -141,6 +144,8 @@ impl Overlay {
                 .selection
                 .rect()
                 .map_or(Outcome::Continue, Outcome::Capture),
+            // A recording covers one monitor.
+            Command::CaptureAll if self.options.record => Outcome::Continue,
             Command::CaptureAll => Outcome::Capture(self.bounds),
             Command::Nudge(dx, dy) => self.edit(|s| s.nudge(dx, dy)),
             Command::Grow(dw, dh) => self.edit(|s| s.grow(dw, dh)),
@@ -155,9 +160,33 @@ impl Overlay {
                 self.reposition = held;
                 Outcome::Continue
             }
+            Command::SetRecord(record) => {
+                self.options.record = record;
+                self.invalidate(self.bounds);
+                Outcome::Continue
+            }
+            Command::ToggleSystemAudio | Command::ToggleMicrophone | Command::ToggleFrameRate => {
+                self.switch(command)
+            }
         };
         self.invalidate(before.union(self.damage()));
         outcome
+    }
+
+    /// Flips one of the recording switches (only shown, and only working, while recording).
+    fn switch(&mut self, command: Command) -> Outcome {
+        if !self.options.record {
+            return Outcome::Continue;
+        }
+        let choices = &mut self.options.choices;
+        match command {
+            Command::ToggleSystemAudio => choices.system_audio = !choices.system_audio,
+            Command::ToggleMicrophone => choices.microphone = !choices.microphone,
+            Command::ToggleFrameRate => choices.frame_rate = choices.frame_rate.other(),
+            _ => return Outcome::Continue,
+        }
+        self.invalidate(self.bounds);
+        Outcome::RecordChoicesChanged(self.options.choices)
     }
 
     fn edit(&mut self, change: impl FnOnce(&mut Selection)) -> Outcome {

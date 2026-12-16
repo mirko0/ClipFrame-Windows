@@ -25,6 +25,14 @@ pub enum Command {
     Reposition(bool),
     /// Show or hide the magnifier.
     ToggleLoupe,
+    /// Take a screenshot (`false`) or record (`true`).
+    SetRecord(bool),
+    /// Record the computer's sound or not.
+    ToggleSystemAudio,
+    /// Record the microphone or not.
+    ToggleMicrophone,
+    /// Switch between 30 and 60 frames per second.
+    ToggleFrameRate,
 }
 
 /// Maps a key event to a command.
@@ -77,6 +85,10 @@ fn character_command(text: &str, modifiers: ModifiersState) -> Option<Command> {
         "m" => Some(Command::SetMode(CaptureMode::Monitor)),
         "a" => Some(Command::CaptureAll),
         "z" => Some(Command::ToggleLoupe),
+        "s" => Some(Command::SetRecord(false)),
+        "v" => Some(Command::SetRecord(true)),
+        "p" => Some(Command::ToggleSystemAudio),
+        "i" => Some(Command::ToggleMicrophone),
         _ => None,
     }
 }
@@ -114,6 +126,24 @@ mod tests {
         assert_eq!(
             character_command("a", ModifiersState::empty()),
             Some(Command::CaptureAll)
+        );
+    }
+
+    #[test]
+    fn letters_switch_between_screenshot_and_recording() {
+        let none = ModifiersState::empty();
+        assert_eq!(character_command("v", none), Some(Command::SetRecord(true)));
+        assert_eq!(
+            character_command("S", ModifiersState::SHIFT),
+            Some(Command::SetRecord(false))
+        );
+        assert_eq!(
+            character_command("i", none),
+            Some(Command::ToggleMicrophone)
+        );
+        assert_eq!(
+            character_command("p", none),
+            Some(Command::ToggleSystemAudio)
         );
     }
 

@@ -47,10 +47,18 @@ pub struct Scene {
     pub pointer_color: Option<[u8; 4]>,
     pub hint: String,
     pub mode: CaptureMode,
-    /// The mode bar, with the magnifier switch's state; `None` while dragging (hidden).
-    pub bar: Option<bool>,
+    /// The mode bar's switches; `None` while dragging (hidden).
+    pub bar: Option<Bar>,
     /// Floating Islands or Studio Dock.
     pub look: cf_core::config::Look,
+}
+
+/// The state of the mode bar's switches.
+#[derive(Debug, Clone, Copy)]
+pub struct Bar {
+    pub loupe_on: bool,
+    pub record: bool,
+    pub choices: super::RecordChoices,
 }
 
 pub fn paint(canvas: &Canvas<'_>, target: &Target<'_>, scene: &Scene) {
@@ -71,11 +79,13 @@ pub fn paint(canvas: &Canvas<'_>, target: &Target<'_>, scene: &Scene) {
         if scene.show_loupe {
             paint_loupe(canvas, target, cursor, scene.pointer_color);
         }
-        if let Some(loupe_on) = scene.bar {
+        if let Some(bar) = scene.bar {
             let local = to_local(target.monitor, cursor);
             let look = super::modebar::BarLook {
                 mode: scene.mode,
-                loupe_on,
+                loupe_on: bar.loupe_on,
+                record: bar.record,
+                choices: bar.choices,
                 pointer: Some(local),
                 note: &scene.hint,
                 look: scene.look,

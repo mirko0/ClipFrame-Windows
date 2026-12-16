@@ -31,6 +31,8 @@ jobs:
           $cargo = (Select-String Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
           if ($version -ne $cargo) { throw "Tag v$version doesn't match the Cargo.toml version $cargo" }
           "VERSION=$version" >> $env:GITHUB_ENV
+          # Shown in the release name: 2.1.0 reads 2.1.
+          "SHORT_VERSION=$($version -replace '^(\d+\.\d+)\.0$', '$1')" >> $env:GITHUB_ENV
 
       - name: Test
         run: cargo test --workspace
@@ -54,4 +56,4 @@ jobs:
         run: ./installer/package.ps1 -Version $env:VERSION
 
       - name: Publish the release
-        run: vpk upload github --repoUrl ${{ github.server_url }}/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }} --outputDir installer/Releases --publish --releaseName "ClipFrame ${{ env.VERSION }}" --tag ${{ github.ref_name }}
+        run: vpk upload github --repoUrl ${{ github.server_url }}/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }} --outputDir installer/Releases --publish --releaseName "ClipFrame ${{ env.SHORT_VERSION }}" --tag ${{ github.ref_name }}

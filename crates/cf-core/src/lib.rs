@@ -24,4 +24,5 @@ pub mod selection;
 pub mod state;
 pub mod targets;
 pub mod vector;
+pub mod version;
 pub mod video;

@@ -42,6 +42,27 @@ pub enum Outcome {
     Cancel,
     /// The magnifier was switched on or off (worth remembering for next time).
     LoupeToggled(bool),
+    /// The sound or frame-rate switches changed (worth remembering for next time).
+    RecordChoicesChanged(RecordChoices),
+}
+
+/// What a recording takes besides the picture, switched on the overlay's bar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RecordChoices {
+    pub system_audio: bool,
+    pub microphone: bool,
+    pub frame_rate: cf_core::config::FrameRate,
+}
+
+impl RecordChoices {
+    /// The choices in the settings.
+    pub fn of(config: &cf_core::config::RecordingConfig) -> Self {
+        Self {
+            system_audio: config.system_audio,
+            microphone: config.microphone,
+            frame_rate: config.frame_rate,
+        }
+    }
 }
 
 /// Overlay behaviour options.
@@ -53,8 +74,10 @@ pub struct OverlayOptions {
     pub show_loupe: bool,
     /// Floating Islands or Studio Dock.
     pub look: cf_core::config::Look,
-    /// Choosing what to record (not a screenshot).
+    /// Choosing what to record (not a screenshot); the bar switches between the two.
     pub record: bool,
+    /// Sound and frame rate for a recording.
+    pub choices: RecordChoices,
 }
 
 pub struct Overlay {
@@ -118,6 +141,11 @@ impl Overlay {
     /// Hands back the frozen frames (the windows are dropped).
     pub fn into_frames(self) -> Vec<Frame> {
         self.frames
+    }
+
+    /// Whether the overlay is choosing what to record (rather than what to capture).
+    pub fn records(&self) -> bool {
+        self.options.record
     }
 
     pub fn owns(&self, id: WindowId) -> bool {
@@ -213,7 +241,11 @@ impl Overlay {
                 self.options.record,
             ),
             mode,
-            bar: (!self.selection.is_dragging()).then_some(self.options.show_loupe),
+            bar: (!self.selection.is_dragging()).then_some(paint::Bar {
+                loupe_on: self.options.show_loupe,
+                record: self.options.record,
+                choices: self.options.choices,
+            }),
             look: self.options.look,
         }
     }
@@ -300,7 +332,7 @@ impl Overlay {
             ((p.x - w.monitor.x) as f32, (p.y - w.monitor.y) as f32),
         );
         let s = w.scale();
-        modebar::spot(screen, s, local)
+        modebar::spot(screen, s, self.options.record, local)
     }
 
     fn drag_modifiers(&self) -> DragModifiers {

@@ -24,9 +24,9 @@ pub const DEFAULT_DRAW_HOTKEY: Hotkey = Hotkey::const_new(ALT_SHIFT, Key::Letter
 #[serde(rename_all = "kebab-case")]
 pub enum FrameRate {
     /// 30 fps: smaller files, enough for most screen content.
-    #[default]
     Thirty,
     /// 60 fps: smooth scrolling and animations.
+    #[default]
     Sixty,
 }
 
@@ -36,6 +36,15 @@ impl FrameRate {
         match self {
             Self::Thirty => 30,
             Self::Sixty => 60,
+        }
+    }
+
+    /// The other rate (the capture overlay switches between the two).
+    #[must_use]
+    pub const fn other(self) -> Self {
+        match self {
+            Self::Thirty => Self::Sixty,
+            Self::Sixty => Self::Thirty,
         }
     }
 }
